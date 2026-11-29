@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-11-07T18:19:48.129Z",
+        "reason": "Design system decision documented in FUSAO.md (Figma 'FinUp KOI — Fusão'): 'Roboto em escala Material' chosen by the project owner; the e-mail template matches the app's typeface"
+      }
+    ]
+  }
+}
