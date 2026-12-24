@@ -106,7 +106,6 @@ class _FinSurfaceState extends State<FinSurface>
     late final Gradient base;
     late final List<BoxShadow> shadows;
     Gradient? gloss;
-    double noise;
     Gradient? bevel;
     List<BoxShadow>? inner;
 
@@ -114,12 +113,10 @@ class _FinSurfaceState extends State<FinSurface>
       case _Kind.convex:
         base = FinFx.diag(c.gConvex);
         gloss = FinFx.gloss(c.entre(0.7, 0.06), 0.42);
-        noise = c.entre(0.35, 0.25);
         bevel = FinFx.bevel(c);
         shadows = FinFx.raised(c, w.depth * (1 - 0.65 * fundo));
       case _Kind.pressed:
         base = FinFx.diag(c.gConcave);
-        noise = c.entre(0.3, 0.2);
         inner = FinFx.inset(c, w.depth);
         shadows = c.escuro == 1
             ? const []
@@ -133,7 +130,6 @@ class _FinSurfaceState extends State<FinSurface>
       case _Kind.colored:
         base = FinFx.diag(c.tone(w.tone));
         gloss = FinFx.gloss(0.24, 0.45);
-        noise = 0.45;
         bevel = FinFx.bevel(c, 0.55);
         shadows = FinFx.glow(
           c,
@@ -168,7 +164,6 @@ class _FinSurfaceState extends State<FinSurface>
                   child: DecoratedBox(decoration: BoxDecoration(gradient: gloss)),
                 ),
               ),
-            Positioned.fill(child: NeuTexture(opacity: noise)),
             if (inner != null)
               Positioned.fill(
                 child: IgnorePointer(
@@ -280,7 +275,6 @@ class FinGradCard extends StatelessWidget {
                 ),
               ),
             ),
-            const Positioned.fill(child: NeuTexture(opacity: 0.45)),
             // brilhos radiais no lado direito
             Positioned(right: -76, top: -90, child: _brilho(190, 0.16)),
             Positioned(right: -60, top: 70, child: _brilho(150, 0.10)),
@@ -508,8 +502,8 @@ class FinProgress extends StatelessWidget {
   }
 }
 
-/// Fundo das telas: cor base, brilho radial no canto superior esquerdo
-/// e grão. Também ajusta os ícones da barra de status ao tema.
+/// Fundo das telas: cor base e brilho radial no canto superior esquerdo.
+/// Também ajusta os ícones da barra de status ao tema.
 class FinBackground extends StatelessWidget {
   final Widget child;
 
@@ -551,7 +545,6 @@ class FinBackground extends StatelessWidget {
                 ),
               ),
             ),
-            Positioned.fill(child: NeuTexture(opacity: c.entre(0.4, 0.25))),
             Positioned.fill(child: child),
           ],
         ),
