@@ -5,8 +5,10 @@ import '../core/formatters.dart';
 import '../models/lancamento_model.dart';
 import '../services/consulta_lancamentos.dart';
 import '../services/lancamento_service.dart';
+import '../widgets/carpa.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_layout.dart';
+import '../widgets/fin_movimento.dart';
 import '../widgets/fin_surface.dart';
 import '../widgets/lancamento_acoes.dart';
 
@@ -129,7 +131,8 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                   Expanded(
                     child: _Resumo(
                       label: 'Entradas',
-                      valor: '+ ${Fmt.brl(entradas)}',
+                      valor: entradas,
+                      sinal: '+',
                       cor: c.income,
                       icon: Icons.arrow_downward,
                       tone: FinTone.primary,
@@ -141,16 +144,17 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                       Container(
                         width: 1,
                         height: 40,
-                        color: c.isDark
-                            ? const Color(0xff2B3B5E).withValues(alpha: 0.9)
-                            : Colors.white.withValues(alpha: 0.9),
+                        color: c
+                            .corEntre(Colors.white, const Color(0xff2B3B5E))
+                            .withValues(alpha: 0.9),
                       ),
                     ],
                   ),
                   Expanded(
                     child: _Resumo(
                       label: 'Saídas',
-                      valor: '− ${Fmt.brl(saidas)}',
+                      valor: saidas,
+                      sinal: '−',
                       cor: c.expense,
                       icon: Icons.arrow_upward,
                       tone: FinTone.coral,
@@ -176,9 +180,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
 
     return FinScaffold(
       safeBottom: false,
-      body: RefreshIndicator(
-        color: c.primary,
-        backgroundColor: c.surface,
+      body: CarpaRefresh(
         onRefresh: _recarregar,
         // Lista sob demanda (ListView.builder): só monta os grupos de dias que
         // aparecem na tela. Antes, com o filtro "Tudo", todos os lançamentos eram
@@ -191,7 +193,8 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
           itemCount: cabecalho.length +
               (lista.isEmpty ? 1 : dias.length + (temMais ? 1 : 0)),
           itemBuilder: (context, i) {
-            if (i < cabecalho.length) return cabecalho[i];
+            // Fica vivo ao rolar, para os totais não recontarem na volta.
+            if (i < cabecalho.length) return _ManterVivo(child: cabecalho[i]);
             if (aguardando) return const CarregandoMais();
             if (falhou) {
               return Padding(
@@ -240,10 +243,12 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                         LancRow(
                           lancamento: l,
                           subtitulo: l.categoria ?? 'Sem categoria',
-                          onTap: () => LancamentoAcoes.menu(context, l),
-                          onLongPress: () => LancamentoAcoes.menu(context, l),
+                          onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
+                          onLongPress: (linha) =>
+                              LancamentoAcoes.menu(context, l, origem: linha),
                         ),
                     ],
+                    chaves: [for (final l in e.value) l.chave],
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -258,7 +263,8 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
 
 class _Resumo extends StatelessWidget {
   final String label;
-  final String valor;
+  final double valor;
+  final String sinal;
   final Color cor;
   final IconData icon;
   final FinTone tone;
@@ -266,6 +272,7 @@ class _Resumo extends StatelessWidget {
   const _Resumo({
     required this.label,
     required this.valor,
+    required this.sinal,
     required this.cor,
     required this.icon,
     required this.tone,
@@ -296,8 +303,9 @@ class _Resumo extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    valor,
+                  child: ContaValor(
+                    valor: valor,
+                    formato: (v) => '$sinal ${Fmt.brl(v)}',
                     style: FinType.titleS.copyWith(color: cor, fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -307,5 +315,25 @@ class _Resumo extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _ManterVivo extends StatefulWidget {
+  final Widget child;
+
+  const _ManterVivo({required this.child});
+
+  @override
+  State<_ManterVivo> createState() => _ManterVivoState();
+}
+
+class _ManterVivoState extends State<_ManterVivo> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

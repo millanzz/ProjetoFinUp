@@ -4,11 +4,13 @@ import '../core/app_routes.dart';
 import '../core/app_theme.dart';
 import '../core/categorias.dart';
 import '../core/theme_controller.dart';
+import '../core/transicoes.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
 import '../widgets/fin_layout.dart';
+import '../widgets/fin_movimento.dart';
 import '../widgets/fin_surface.dart';
 
 /// Perfil — aberto pelo avatar da Início.
@@ -86,6 +88,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
   Future<void> _abrirAlterarSenha() async {
     final atualController = TextEditingController();
     final novaController = TextEditingController();
+    final erroAtual = FinErro(), erroNova = FinErro();
     var salvando = false;
 
     final ok = await showFinDialog<bool>(
@@ -96,6 +99,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
           FinField(
             label: 'Senha atual',
             controller: atualController,
+            erro: erroAtual,
             icon: Icons.lock,
             obscure: true,
           ),
@@ -103,6 +107,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
           FinField(
             label: 'Nova senha',
             controller: novaController,
+            erro: erroNova,
             icon: Icons.lock,
             obscure: true,
             helper: 'Mínimo de 6 caracteres',
@@ -122,12 +127,12 @@ class _PerfilScreenState extends State<PerfilScreen> {
                   final atual = atualController.text;
                   final nova = novaController.text;
                   if (atual.isEmpty || nova.isEmpty) {
-                    showFinSnack(context, 'Preencha os dois campos.', erro: true);
+                    if (atual.isEmpty) erroAtual.mostrar('Informe a senha atual.');
+                    if (nova.isEmpty) erroNova.mostrar('Informe a nova senha.');
                     return;
                   }
                   if (nova.length < 6) {
-                    showFinSnack(context, 'A nova senha deve ter pelo menos 6 caracteres.',
-                        erro: true);
+                    erroNova.mostrar('A nova senha deve ter pelo menos 6 caracteres.');
                     return;
                   }
                   setD(() => salvando = true);
@@ -172,6 +177,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
 
   Future<void> _abrirExcluirConta() async {
     final senhaController = TextEditingController();
+    final erroSenha = FinErro();
     var excluindo = false;
 
     final ok = await showFinDialog<bool>(
@@ -189,6 +195,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
           FinField(
             label: 'Senha atual',
             controller: senhaController,
+            erro: erroSenha,
             icon: Icons.lock,
             obscure: true,
           ),
@@ -206,7 +213,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
               ? null
               : () async {
                   if (senhaController.text.isEmpty) {
-                    showFinSnack(context, 'Informe sua senha para confirmar.', erro: true);
+                    erroSenha.mostrar('Informe sua senha para confirmar.');
                     return;
                   }
                   setD(() => excluindo = true);
@@ -262,7 +269,18 @@ class _PerfilScreenState extends State<PerfilScreen> {
                 padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
                 child: Column(
                   children: [
-                    FinAvatar(iniciais: AuthService.iniciais, size: 96),
+                    Hero(
+                      tag: FinAvatar.heroi,
+                      createRectTween: (de, ate) => RetanguloComMola(begin: de, end: ate),
+                      // No caminho, o avatar grande só muda de escala.
+                      flightShuttleBuilder: (_, __, ___, ____, _____) => Material(
+                        type: MaterialType.transparency,
+                        child: FittedBox(
+                          child: FinAvatar(iniciais: AuthService.iniciais, size: 96),
+                        ),
+                      ),
+                      child: FinAvatar(iniciais: AuthService.iniciais, size: 96),
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       AuthService.nome,

@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
 import '../widgets/fin_layout.dart';
+import '../widgets/fin_movimento.dart';
 import '../widgets/fin_surface.dart';
 
 /// Esqueci minha senha, em duas etapas:
@@ -46,6 +47,11 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
     super.dispose();
   }
 
+  final _erroEmail = FinErro();
+  final _erroCodigo = FinErro();
+  final _erroSenha = FinErro();
+  final _erroConfirma = FinErro();
+
   void _erro(String m) => showFinSnack(context, m, erro: true);
 
   void _iniciarContagem(int segundos) {
@@ -69,7 +75,7 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
   Future<void> _enviarCodigo() async {
     final email = _emailController.text.trim();
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      _erro('Informe um e-mail válido.');
+      _erroEmail.mostrar('Informe um e-mail válido.');
       return;
     }
 
@@ -95,15 +101,15 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
     final senha = _senhaController.text;
 
     if (codigo.length != 6) {
-      _erro('Digite o código de 6 dígitos.');
+      _erroCodigo.mostrar('Digite o código de 6 dígitos.');
       return;
     }
     if (senha.length < 6) {
-      _erro('A nova senha deve ter pelo menos 6 caracteres.');
+      _erroSenha.mostrar('A nova senha deve ter pelo menos 6 caracteres.');
       return;
     }
     if (senha != _confirmaController.text) {
-      _erro('As senhas não conferem.');
+      _erroConfirma.mostrar('As senhas não conferem.');
       return;
     }
 
@@ -200,6 +206,7 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
           label: 'E-mail',
           hint: 'seuemail@exemplo.com',
           controller: _emailController,
+          erro: _erroEmail,
           icon: Icons.mail,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.done,
@@ -233,6 +240,7 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
           label: 'Código de 6 dígitos',
           hint: '000000',
           controller: _codigoController,
+          erro: _erroCodigo,
           icon: Icons.pin,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.next,
@@ -247,6 +255,7 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
           label: 'Nova senha',
           hint: 'Crie uma senha',
           controller: _senhaController,
+          erro: _erroSenha,
           icon: Icons.lock,
           obscure: true,
           helper: 'Mínimo de 6 caracteres',
@@ -258,6 +267,7 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
           label: 'Confirmar nova senha',
           hint: 'Repita a senha',
           controller: _confirmaController,
+          erro: _erroConfirma,
           icon: Icons.lock,
           obscure: true,
           textInputAction: TextInputAction.done,

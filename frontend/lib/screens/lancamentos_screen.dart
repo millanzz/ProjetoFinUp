@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
+import '../core/movimento.dart';
 import '../models/lancamento_model.dart';
 import '../services/consulta_lancamentos.dart';
 import '../services/lancamento_service.dart';
+import '../widgets/carpa.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
 import '../widgets/fin_layout.dart';
+import '../widgets/fin_movimento.dart';
 import '../widgets/fin_surface.dart';
 import '../widgets/lancamento_acoes.dart';
 
@@ -76,10 +79,22 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
     }.toList()
       ..sort((a, b) => b.compareTo(a));
 
+    Object marcado = _mes ?? 'tudo';
+    var fechando = false;
     final escolhido = await showFinSheet<Object>(
       context: context,
-      builder: (ctx, _) {
+      builder: (ctx, setSheet) {
         final c = ctx.fin;
+
+        // Mostra o chip marcado por um instante antes de fechar.
+        Future<void> escolher(Object opcao) async {
+          if (fechando) return;
+          fechando = true;
+          setSheet(() => marcado = opcao);
+          await Future<void>.delayed(Movimento.de(ctx, Movimento.verEscolha));
+          if (ctx.mounted) Navigator.pop(ctx, opcao);
+        }
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -92,16 +107,22 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
               spacing: 10,
               runSpacing: 12,
               children: [
-                FinChip(
-                  label: 'Tudo',
-                  selected: _mes == null,
-                  onTap: () => Navigator.pop(ctx, 'tudo'),
+                EmSequencia(
+                  indice: 0,
+                  child: FinChip(
+                    label: 'Tudo',
+                    selected: marcado == 'tudo',
+                    onTap: () => escolher('tudo'),
+                  ),
                 ),
-                for (final m in opcoes)
-                  FinChip(
-                    label: Fmt.mesAno(m),
-                    selected: _mes != null && Fmt.mesmoMes(_mes!, m),
-                    onTap: () => Navigator.pop(ctx, m),
+                for (final (i, m) in opcoes.indexed)
+                  EmSequencia(
+                    indice: i + 1,
+                    child: FinChip(
+                      label: Fmt.mesAno(m),
+                      selected: marcado == m,
+                      onTap: () => escolher(m),
+                    ),
                   ),
               ],
             ),
@@ -109,7 +130,7 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
         );
       },
     );
-    if (escolhido == null) return;
+    if (escolhido == null || !mounted) return;
     setState(() => _definirMes(escolhido is DateTime ? escolhido : null));
   }
 
@@ -147,11 +168,14 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
       floatingActionButton: FinFab(
         label: _isReceita ? 'Nova receita' : 'Nova despesa',
         tone: _tone,
-        onTap: () => LancamentoAcoes.novo(context, widget.tipo, acimaDoFab: true),
+        onTap: (botao) => LancamentoAcoes.novo(
+          context,
+          widget.tipo,
+          acimaDoFab: true,
+          origem: botao,
+        ),
       ),
-      body: RefreshIndicator(
-        color: c.primary,
-        backgroundColor: c.surface,
+      body: CarpaRefresh(
         onRefresh: _recarregar,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -182,8 +206,9 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text(
-                            Fmt.brl(total),
+                          child: ContaValor(
+                            valor: total,
+                            formato: Fmt.brl,
                             style: FinType.displayS.copyWith(
                               color: Colors.white,
                               shadows: FinFx.textOnColor(0.3),
@@ -246,10 +271,12 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
                         for (final l in linhas)
                           LancRow(
                             lancamento: l,
-                            onTap: () => LancamentoAcoes.menu(context, l),
-                            onLongPress: () => LancamentoAcoes.menu(context, l),
+                            onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
+                            onLongPress: (linha) =>
+                                LancamentoAcoes.menu(context, l, origem: linha),
                           ),
                       ],
+                      chaves: [for (final l in linhas) l.chave],
                     ),
                     // Próxima página quando o fim da lista aparece
                     if (temMais)

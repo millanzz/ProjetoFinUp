@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/app_routes.dart';
 import 'core/app_theme.dart';
+import 'core/movimento.dart';
 import 'core/theme_controller.dart';
 import 'services/auth_service.dart';
 import 'services/categoria_service.dart';
@@ -41,9 +42,13 @@ class FinanceiroApp extends StatelessWidget {
       builder: (context, mode, _) => MaterialApp(
         title: 'FinUp',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const RolagemElastica(),
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: mode,
+        // Claro ↔ escuro: todas as cores se misturam juntas.
+        themeAnimationDuration: Movimento.tema,
+        themeAnimationCurve: Curves.easeInOut,
         locale: const Locale('pt', 'BR'),
         supportedLocales: const [Locale('pt', 'BR')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

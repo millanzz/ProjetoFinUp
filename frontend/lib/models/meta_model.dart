@@ -16,6 +16,9 @@ class MetaModel {
   /// Progresso de 0.0 a 1.0
   double get progresso => valorMeta <= 0 ? 0 : valorAtual / valorMeta;
 
+  /// Identifica o card da meta nas listas.
+  String get chave => 'meta-$id';
+
   bool get concluida => valorAtual >= valorMeta;
 
   factory MetaModel.fromApi(Map<String, dynamic> map) {

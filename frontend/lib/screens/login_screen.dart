@@ -8,6 +8,7 @@ import '../services/categoria_service.dart';
 import '../services/lancamento_service.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
+import '../widgets/fin_movimento.dart';
 import '../widgets/fin_surface.dart';
 import 'esqueci_senha_screen.dart';
 
@@ -21,6 +22,8 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _senhaController = TextEditingController();
+  final _erroEmail = FinErro();
+  final _erroSenha = FinErro();
   bool _carregando = false;
 
   @override
@@ -49,7 +52,10 @@ class _LoginScreenState extends State<LoginScreen> {
     final senha = _senhaController.text;
 
     if (email.isEmpty || senha.isEmpty) {
-      showFinSnack(context, 'Preencha e-mail e senha para entrar.', erro: true);
+      const motivo = 'Preencha e-mail e senha para entrar.';
+      // O motivo aparece uma vez, no último campo que falta.
+      if (email.isEmpty) _erroEmail.mostrar(senha.isEmpty ? null : motivo);
+      if (senha.isEmpty) _erroSenha.mostrar(motivo);
       return;
     }
 
@@ -104,13 +110,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   depth: 12,
                   borderRadius: BorderRadius.circular(48),
                   alignment: Alignment.center,
-                  child: Image.asset(
-                    c.isDark
-                        ? 'assets/images/logo_dark.png'
-                        : 'assets/images/logo_light.png',
+                  child: const ImagemDoTema(
+                    claro: 'assets/images/logo_light.png',
+                    escuro: 'assets/images/logo_dark.png',
                     width: 160,
                     height: 160,
-                    fit: BoxFit.contain,
                   ),
                 ),
               ),
@@ -134,6 +138,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: 'E-mail',
                 hint: 'seuemail@exemplo.com',
                 controller: _emailController,
+                erro: _erroEmail,
                 icon: Icons.mail,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
@@ -144,6 +149,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: 'Senha',
                 hint: 'Sua senha',
                 controller: _senhaController,
+                erro: _erroSenha,
                 icon: Icons.lock,
                 obscure: true,
                 textInputAction: TextInputAction.done,

@@ -10,6 +10,7 @@ import '../services/lancamento_service.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
 import '../widgets/fin_layout.dart';
+import '../widgets/fin_movimento.dart';
 import '../widgets/fin_surface.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -23,6 +24,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _nomeController = TextEditingController();
   final _emailController = TextEditingController();
   final _senhaController = TextEditingController();
+  final _erroNome = FinErro();
+  final _erroEmail = FinErro();
+  final _erroSenha = FinErro();
+  final _erroTermos = FinErro();
   bool _aceitouTermos = false;
   // Abre a Política de Privacidade (termos de uso e tratamento de dados)
   late final _linkTermos = TapGestureRecognizer()
@@ -38,6 +43,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  void _aceitar(bool v) {
+    _erroTermos.limpar();
+    setState(() => _aceitouTermos = v);
+  }
+
   void _erro(String m) => showFinSnack(context, m, erro: true);
 
   Future<void> _cadastrar() async {
@@ -46,15 +56,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final senha = _senhaController.text;
 
     if (nome.isEmpty || email.isEmpty || senha.isEmpty) {
-      _erro('Preencha todos os campos para continuar.');
+      final faltam = [
+        if (nome.isEmpty) _erroNome,
+        if (email.isEmpty) _erroEmail,
+        if (senha.isEmpty) _erroSenha,
+      ];
+      // Todos os que faltam tremem; o motivo aparece uma vez, no último.
+      for (final e in faltam) {
+        e.mostrar(e == faltam.last ? 'Preencha todos os campos para continuar.' : null);
+      }
       return;
     }
     if (senha.length < 6) {
-      _erro('A senha deve ter pelo menos 6 caracteres.');
+      _erroSenha.mostrar('A senha deve ter pelo menos 6 caracteres.');
       return;
     }
     if (!_aceitouTermos) {
-      _erro('Você precisa aceitar os termos de uso.');
+      _erroTermos.mostrar('Você precisa aceitar os termos de uso.');
       return;
     }
 
@@ -118,6 +136,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       label: 'Nome completo',
                       hint: 'Seu nome',
                       controller: _nomeController,
+                      erro: _erroNome,
                       icon: Icons.person,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
@@ -128,6 +147,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       label: 'E-mail',
                       hint: 'seuemail@exemplo.com',
                       controller: _emailController,
+                      erro: _erroEmail,
                       icon: Icons.mail,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
@@ -138,41 +158,46 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       label: 'Senha',
                       hint: 'Crie uma senha',
                       controller: _senhaController,
+                      erro: _erroSenha,
                       icon: Icons.lock,
                       obscure: true,
                       helper: 'Mínimo de 6 caracteres',
                       autofillHints: const [AutofillHints.newPassword],
                     ),
                     const SizedBox(height: 20),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _aceitouTermos = !_aceitouTermos),
-                      child: Row(
-                        children: [
-                          FinCheckbox(
-                            value: _aceitouTermos,
-                            onChanged: (v) => setState(() => _aceitouTermos = v),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                style: FinType.bodyM.copyWith(color: c.text),
-                                children: [
-                                  const TextSpan(text: 'Li e aceito os '),
-                                  TextSpan(
-                                    text: 'termos de uso',
-                                    recognizer: _linkTermos,
-                                    style: FinType.labelL.copyWith(
-                                      color: c.primary,
-                                      fontWeight: FontWeight.w700,
+                    ComErro(
+                      erro: _erroTermos,
+                      recuo: 0,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _aceitar(!_aceitouTermos),
+                        child: Row(
+                          children: [
+                            FinCheckbox(
+                              value: _aceitouTermos,
+                              onChanged: _aceitar,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(
+                                  style: FinType.bodyM.copyWith(color: c.text),
+                                  children: [
+                                    const TextSpan(text: 'Li e aceito os '),
+                                    TextSpan(
+                                      text: 'termos de uso',
+                                      recognizer: _linkTermos,
+                                      style: FinType.labelL.copyWith(
+                                        color: c.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 28),

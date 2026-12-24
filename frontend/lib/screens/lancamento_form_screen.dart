@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/app_theme.dart';
 import '../core/categorias.dart';
 import '../core/formatters.dart';
+import '../core/movimento.dart';
+import '../core/transicoes.dart';
 import '../models/lancamento_model.dart';
 import '../services/api_client.dart';
 import '../services/lancamento_service.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
 import '../widgets/fin_layout.dart';
+import '../widgets/fin_movimento.dart';
 import '../widgets/fin_surface.dart';
 
 /// Formulário de lançamento (receita ou despesa).
@@ -22,10 +26,16 @@ class LancamentoFormScreen extends StatefulWidget {
 
   const LancamentoFormScreen({super.key, required this.tipo, this.lancamento});
 
-  static Future<bool?> abrirEdicao(BuildContext context, LancamentoModel lancamento) {
+  /// A tela nasce de [origem] (a linha tocada), quando informada.
+  static Future<bool?> abrirEdicao(
+    BuildContext context,
+    LancamentoModel lancamento, {
+    BuildContext? origem,
+  }) {
     return Navigator.push<bool>(
       context,
-      MaterialPageRoute(
+      RotaExpandir(
+        origem: origem,
         builder: (_) => LancamentoFormScreen(tipo: lancamento.tipo, lancamento: lancamento),
       ),
     );
@@ -47,6 +57,11 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
   static const _minParcelas = 2;
   static const _maxParcelas = 48;
   bool _carregando = false;
+  bool _concluido = false;
+
+  final _erroValor = FinErro();
+  final _erroDescricao = FinErro();
+  final _erroCategoria = FinErro();
 
   bool get _isReceita => widget.tipo == TipoLancamento.receita;
   bool get _isEdicao => widget.lancamento != null;
@@ -84,6 +99,7 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
     }
     // Atualiza a prévia "12x de R$ ..." enquanto o valor é digitado.
     _valorController.addListener(() {
+      _erroValor.limpar();
       if (_parcelado && mounted) setState(() {});
     });
   }
@@ -113,21 +129,21 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
     final valor = Fmt.parseValor(_valorController.text);
 
     if (valor == null || valor <= 0) {
-      showFinSnack(context, 'Informe um valor válido maior que zero.', erro: true);
+      _erroValor.mostrar('Informe um valor válido maior que zero.');
       return;
     }
     if (descricao.isEmpty) {
-      showFinSnack(context, 'Informe uma descrição.', erro: true);
+      _erroDescricao.mostrar('Informe uma descrição.');
       return;
     }
     if (_categoria == null) {
-      showFinSnack(context, 'Selecione uma categoria.', erro: true);
+      _erroCategoria.mostrar('Selecione uma categoria.');
       return;
     }
 
     final parcelar = !_isEdicao && _parcelado;
     if (parcelar && valor < _parcelas * 0.01) {
-      showFinSnack(context, 'Valor pequeno demais para $_parcelas parcelas.', erro: true);
+      _erroValor.mostrar('Valor pequeno demais para $_parcelas parcelas.');
       return;
     }
 
@@ -151,12 +167,14 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
 
       if (_isEdicao) {
         await LancamentoService.editar(dados);
+        await _confirmar();
         if (mounted) Navigator.pop(context, true);
       } else {
         final criado = await LancamentoService.adicionar(
           dados,
           parcelas: parcelar ? _parcelas : null,
         );
+        await _confirmar();
         if (mounted) Navigator.pop(context, criado);
       }
     } on ApiException catch (e) {
@@ -168,6 +186,14 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
     } finally {
       if (mounted) setState(() => _carregando = false);
     }
+  }
+
+  /// O botão mostra o ✓ por um instante antes de a tela fechar.
+  Future<void> _confirmar() async {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    setState(() => _concluido = true);
+    await Future<void>.delayed(Movimento.de(context, Movimento.verConfirmacao));
   }
 
   /// Card "Compra parcelada": no cadastro tem o interruptor e o número de
@@ -244,8 +270,8 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
             ),
           ),
           AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
+            duration: Movimento.de(context, const Duration(milliseconds: 300)),
+            curve: Movimento.suave,
             alignment: Alignment.topCenter,
             child: !_parcelado
                 ? const SizedBox(width: double.infinity)
@@ -276,9 +302,9 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
                             ),
                             SizedBox(
                               width: 56,
-                              child: Text(
+                              child: TrocaTexto(
                                 '${_parcelas}x',
-                                textAlign: TextAlign.center,
+                                alinhamento: Alignment.center,
                                 style: FinType.titleL.copyWith(
                                   color: c.text,
                                   fontWeight: FontWeight.w700,
@@ -342,44 +368,47 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Valor em destaque, numa cuia côncava
-                  FinSurface.pressed(
-                    depth: 6,
-                    borderRadius: BorderRadius.circular(22),
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-                    child: Column(
-                      children: [
-                        Text(
-                          _editandoParcela
-                              ? 'Valor desta parcela'
-                              : (_parcelado && !_isEdicao ? 'Valor total' : 'Valor'),
-                          style: FinType.labelL.copyWith(color: c.textVar),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text('R\$ ', style: estiloValor),
-                            IntrinsicWidth(
-                              child: TextField(
-                                controller: _valorController,
-                                autofocus: !_isEdicao,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                style: estiloValor,
-                                cursorColor: corValor,
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  border: InputBorder.none,
-                                  hintText: '0,00',
-                                  hintStyle: estiloValor.copyWith(
-                                    color: corValor.withValues(alpha: 0.4),
+                  ComErro(
+                    erro: _erroValor,
+                    child: FinSurface.pressed(
+                      depth: 6,
+                      borderRadius: BorderRadius.circular(22),
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+                      child: Column(
+                        children: [
+                          Text(
+                            _editandoParcela
+                                ? 'Valor desta parcela'
+                                : (_parcelado && !_isEdicao ? 'Valor total' : 'Valor'),
+                            style: FinType.labelL.copyWith(color: c.textVar),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text('R\$ ', style: estiloValor),
+                              IntrinsicWidth(
+                                child: TextField(
+                                  controller: _valorController,
+                                  autofocus: !_isEdicao,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  style: estiloValor,
+                                  cursorColor: corValor,
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    border: InputBorder.none,
+                                    hintText: '0,00',
+                                    hintStyle: estiloValor.copyWith(
+                                      color: corValor.withValues(alpha: 0.4),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -387,6 +416,7 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
                     label: 'Descrição',
                     hint: _isReceita ? 'Ex.: Salário de outubro' : 'Ex.: Mercado',
                     controller: _descricaoController,
+                    erro: _erroDescricao,
                     textCapitalization: TextCapitalization.sentences,
                   ),
                   const SizedBox(height: 22),
@@ -395,24 +425,31 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
                     style: FinType.titleS.copyWith(color: c.text, shadows: FinFx.emboss(c)),
                   ),
                   const SizedBox(height: 12),
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      // 4 colunas com 10px de espaço, como no Figma (86px cada).
-                      final w = ((box.maxWidth - 30) / 4).floorToDouble();
-                      return Wrap(
-                        spacing: 10,
-                        runSpacing: 12,
-                        children: [
-                          for (final cat in _categorias)
-                            _CategoriaTile(
-                              categoria: cat,
-                              width: w,
-                              selecionada: cat == _categoria,
-                              onTap: () => setState(() => _categoria = cat),
-                            ),
-                        ],
-                      );
-                    },
+                  ComErro(
+                    erro: _erroCategoria,
+                    recuo: 4,
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        // 4 colunas com 10px de espaço, como no Figma (86px cada).
+                        final w = ((box.maxWidth - 30) / 4).floorToDouble();
+                        return Wrap(
+                          spacing: 10,
+                          runSpacing: 12,
+                          children: [
+                            for (final cat in _categorias)
+                              _CategoriaTile(
+                                categoria: cat,
+                                width: w,
+                                selecionada: cat == _categoria,
+                                onTap: () {
+                                  _erroCategoria.limpar();
+                                  setState(() => _categoria = cat);
+                                },
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                   const SizedBox(height: 22),
                   FinPickerField(
@@ -430,6 +467,7 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
                     height: 56,
                     expand: true,
                     loading: _carregando,
+                    concluido: _concluido,
                     onPressed: _salvar,
                   ),
                 ],
@@ -458,45 +496,65 @@ class _CategoriaTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.fin;
-    final conteudo = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Emblem.categoria(categoria, size: 36),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            categoria,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: FinType.labelS.copyWith(
-              color: selecionada ? c.primary : c.textVar,
-              fontWeight: selecionada ? FontWeight.w700 : FontWeight.w500,
+    return Semantics(
+      button: true,
+      selected: selecionada,
+      label: categoria,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: SizedBox(
+          width: width,
+          height: 82,
+          child: Ligado(
+            ligado: selecionada,
+            child: Pulinho(
+              ativo: selecionada,
+              child: Emblem.categoria(categoria, size: 36),
+            ),
+            builder: (context, t, emblema) => Stack(
+              fit: StackFit.expand,
+              children: [
+                // A peça afunda e a borda acende.
+                if (t > 0)
+                  Opacity(
+                    opacity: t.clamp(0.0, 1.0),
+                    child: FinSurface.pressed(
+                      depth: 3.5,
+                      borderRadius: BorderRadius.circular(16),
+                      border: c.primary,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    emblema!,
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        categoria,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: FinType.labelS.copyWith(
+                          color: Color.lerp(c.textVar, c.primary, t),
+                          fontWeight: selecionada ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
-      ],
-    );
-
-    if (selecionada) {
-      return FinSurface.pressed(
-        width: width,
-        height: 82,
-        depth: 3.5,
-        borderRadius: BorderRadius.circular(16),
-        border: c.primary,
-        onTap: onTap,
-        child: conteudo,
-      );
-    }
-    return Semantics(
-      button: true,
-      label: categoria,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(width: width, height: 82, child: conteudo),
       ),
     );
   }

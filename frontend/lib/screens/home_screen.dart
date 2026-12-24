@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import '../core/app_routes.dart';
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
+import '../core/transicoes.dart';
 import '../models/lancamento_model.dart';
 import '../models/meta_model.dart';
 import '../services/auth_service.dart';
 import '../services/lancamento_service.dart';
 import '../services/meta_service.dart';
+import '../widgets/carpa.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_layout.dart';
 import '../widgets/fin_surface.dart';
@@ -17,6 +19,7 @@ import '../widgets/lancamento_acoes.dart';
 import '../widgets/meta_card.dart';
 import '../widgets/saldo_card.dart';
 import 'main_navigation_screen.dart';
+import 'perfil_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -90,6 +93,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ]);
   }
 
+  void _abrirPerfil() => Navigator.push<void>(
+        context,
+        RotaAvatar(
+          settings: const RouteSettings(name: AppRoutes.perfil),
+          builder: (_) => const PerfilScreen(),
+        ),
+      );
+
   void _irParaAba(int aba) => NavegacaoPrincipal.of(context)?.irParaAba(aba);
 
   @override
@@ -123,9 +134,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return FinScaffold(
       safeBottom: false,
-      body: RefreshIndicator(
-        color: c.primary,
-        backgroundColor: c.surface,
+      body: CarpaRefresh(
         onRefresh: _recarregar,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -138,11 +147,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 padding: const EdgeInsets.only(left: 18, right: 16),
                 child: Row(
                   children: [
-                    Image.asset(
-                      c.isDark ? 'assets/images/koi_dark.png' : 'assets/images/koi_light.png',
+                    const ImagemDoTema(
+                      claro: 'assets/images/koi_light.png',
+                      escuro: 'assets/images/koi_dark.png',
                       width: 54,
                       height: 25,
-                      fit: BoxFit.contain,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -155,9 +164,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    FinAvatar(
-                      iniciais: AuthService.iniciais,
-                      onTap: () => Navigator.pushNamed(context, AppRoutes.perfil),
+                    Hero(
+                      tag: FinAvatar.heroi,
+                      child: FinAvatar(
+                        iniciais: AuthService.iniciais,
+                        onTap: _abrirPerfil,
+                      ),
                     ),
                   ],
                 ),
@@ -180,21 +192,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   Row(
                     children: [
                       Expanded(
-                        child: FinButton(
-                          label: 'Receita',
-                          icon: Icons.add,
-                          expand: true,
-                          onPressed: () => LancamentoAcoes.novo(context, TipoLancamento.receita),
+                        child: Builder(
+                          builder: (botao) => FinButton(
+                            label: 'Receita',
+                            icon: Icons.add,
+                            expand: true,
+                            onPressed: () => LancamentoAcoes.novo(
+                              context,
+                              TipoLancamento.receita,
+                              origem: botao,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
-                        child: FinButton(
-                          label: 'Despesa',
-                          icon: Icons.remove,
-                          kind: FinButtonKind.coral,
-                          expand: true,
-                          onPressed: () => LancamentoAcoes.novo(context, TipoLancamento.despesa),
+                        child: Builder(
+                          builder: (botao) => FinButton(
+                            label: 'Despesa',
+                            icon: Icons.remove,
+                            kind: FinButtonKind.coral,
+                            expand: true,
+                            onPressed: () => LancamentoAcoes.novo(
+                              context,
+                              TipoLancamento.despesa,
+                              origem: botao,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -246,6 +270,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     )
                   else
                     MetaCard(
+                      key: ValueKey(metaDestaque.id),
                       meta: metaDestaque,
                       compact: true,
                       onTap: () => _irParaAba(Abas.metas),
