@@ -423,7 +423,7 @@ class _IconeOpcao extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ManchaDeCor(t: t, child: const CorCheia()),
+              CorCheia(t: t, raio: r),
               Center(
                 child: Pulinho(
                   ativo: selecionado,

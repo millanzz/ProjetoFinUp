@@ -274,44 +274,6 @@ class _VistoPainter extends CustomPainter {
   bool shouldRepaint(_VistoPainter old) => old.t != t || old.color != color;
 }
 
-/// Mancha de cor que se espalha a partir do ponto tocado.
-class ManchaDeCor extends StatelessWidget {
-  final double t;
-  final Offset? origem;
-  final Widget child;
-
-  const ManchaDeCor({super.key, required this.t, required this.child, this.origem});
-
-  @override
-  Widget build(BuildContext context) => t <= 0
-      ? const SizedBox.shrink()
-      : t >= 1
-          ? child
-          : ClipPath(clipper: _Circulo(t, origem), child: child);
-}
-
-class _Circulo extends CustomClipper<Path> {
-  final double t;
-  final Offset? origem;
-
-  const _Circulo(this.t, this.origem);
-
-  @override
-  Path getClip(Size size) {
-    final o = origem ?? size.center(Offset.zero);
-    final raio = [
-      Offset.zero,
-      Offset(size.width, 0),
-      Offset(0, size.height),
-      Offset(size.width, size.height),
-    ].map((p) => (p - o).distance).reduce(math.max);
-    return Path()..addOval(Rect.fromCircle(center: o, radius: raio * t));
-  }
-
-  @override
-  bool shouldReclip(_Circulo old) => old.t != t || old.origem != origem;
-}
-
 // ═══════════════════════════════════════════════════════════════════
 // Erro no próprio campo
 // ═══════════════════════════════════════════════════════════════════

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -686,7 +688,7 @@ class _FinChipState extends State<FinChip> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: ManchaDeCor(t: t, origem: _toque, child: const CorCheia()),
+                    child: CorCheia(t: t, raio: r, origem: _toque),
                   ),
                   Padding(
                     padding: EdgeInsets.only(left: 14 - 4 * t, right: 14),
@@ -724,18 +726,59 @@ class _FinChipState extends State<FinChip> {
   }
 }
 
-/// Preenchimento azul em relevo usado por chips, checkbox e ícones.
+/// Preenchimento azul em relevo usado por chips, checkbox e ícones. Conforme
+/// [t] vai de 0 a 1, a cor se espalha a partir de [origem] (ou do centro).
+///
+/// O desenho já sai com os cantos arredondados: o Impeller (motor gráfico do
+/// Android) não aplica o recorte da peça a um degradê que a cobre inteira.
 class CorCheia extends StatelessWidget {
-  const CorCheia({super.key});
+  final double t;
+  final BorderRadius raio;
+  final Offset? origem;
+
+  const CorCheia({super.key, required this.t, required this.raio, this.origem});
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(gradient: FinFx.diag(context.fin.gPrimary)),
-        child: DecoratedBox(
-          decoration: BoxDecoration(gradient: FinFx.gloss(0.24, 0.45)),
-          child: const SizedBox.expand(),
-        ),
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.infinite,
+        painter: _CorCheiaPainter(t.clamp(0.0, 1.0), raio, origem, context.fin.gPrimary),
       );
+}
+
+class _CorCheiaPainter extends CustomPainter {
+  final double t;
+  final BorderRadius raio;
+  final Offset? origem;
+  final List<Color> cores;
+
+  const _CorCheiaPainter(this.t, this.raio, this.origem, this.cores);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t == 0) return;
+    final area = Offset.zero & size;
+    final peca = raio.toRRect(area);
+
+    var forma = Path()..addRRect(peca);
+    if (t < 1) {
+      final o = origem ?? area.center;
+      final alcance = [area.topLeft, area.topRight, area.bottomLeft, area.bottomRight]
+          .map((p) => (p - o).distance)
+          .reduce(math.max);
+      forma = Path.combine(
+        PathOperation.intersect,
+        forma,
+        Path()..addOval(Rect.fromCircle(center: o, radius: alcance * t)),
+      );
+    }
+    for (final g in [FinFx.diag(cores), FinFx.gloss(0.24, 0.45)]) {
+      canvas.drawPath(forma, Paint()..shader = g.createShader(area));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CorCheiaPainter old) =>
+      old.t != t || old.raio != raio || old.origem != origem || old.cores != cores;
 }
 
 /// Caixa de seleção 22×22 em relevo.
@@ -747,13 +790,14 @@ class FinCheckbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const r = BorderRadius.all(Radius.circular(7));
     return Semantics(
       checked: value,
       child: FinSurface.pressed(
         width: 22,
         height: 22,
         depth: 2,
-        borderRadius: const BorderRadius.all(Radius.circular(7)),
+        borderRadius: r,
         onTap: () => onChanged(!value),
         child: Ligado(
           ligado: value,
@@ -761,7 +805,7 @@ class FinCheckbox extends StatelessWidget {
           builder: (_, t, __) => Stack(
             fit: StackFit.expand,
             children: [
-              ManchaDeCor(t: (t / 0.7).clamp(0.0, 1.0), child: const CorCheia()),
+              CorCheia(t: t / 0.7, raio: r),
               Center(child: VistoDesenhado(t: (t - 0.35) / 0.65, size: 16)),
             ],
           ),
