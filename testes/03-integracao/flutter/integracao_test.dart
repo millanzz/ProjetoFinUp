@@ -55,6 +55,24 @@ void caso(String id, String titulo, Future<void> Function() corpo) {
 LancamentoModel _lanc(String titulo, double valor, String data, TipoLancamento tipo, [String? cat]) =>
     LancamentoModel(titulo: titulo, valor: valor, data: DateTime.parse(data), tipo: tipo, categoria: cat);
 
+// As datas acompanham o dia em que o teste roda: o cache do app guarda só do
+// mês atual em diante, então datas fixas deixariam de valer na virada do mês.
+final _hoje = DateTime.now();
+
+String _data(int ano, int mes, int dia) => DateTime.utc(ano, mes, dia).toIso8601String().substring(0, 10);
+
+/// Dia [dia] do mês atual, em AAAA-MM-DD (use até 28, que existe em todo mês).
+String _dia(int dia) => _data(_hoje.year, _hoje.month, dia);
+
+/// Próximo ano bissexto depois do atual (para testar 29/02).
+int get _anoBissexto {
+  var ano = _hoje.year + 1;
+  while (DateTime.utc(ano, 2, 29).month != 2) {
+    ano++;
+  }
+  return ano;
+}
+
 const _r = TipoLancamento.receita;
 const _d = TipoLancamento.despesa;
 
@@ -174,7 +192,7 @@ void main() {
 
     caso('CT-INT-07', 'trocar de usuário no mesmo aparelho não mostra dados do anterior', () async {
       await AuthService.login(email: 'ana@teste.local', senha: 'senha123');
-      await LancamentoService.adicionar(_lanc('Salário da Ana', 4000, '2026-11-05', _r, 'Salário'));
+      await LancamentoService.adicionar(_lanc('Salário da Ana', 4000, _dia(5), _r, 'Salário'));
       expect(LancamentoService.getAll(), hasLength(1));
       AuthService.logout();
       await AuthService.register(nome: 'Carla', email: 'carla@teste.local', senha: 'senha123');
@@ -198,7 +216,7 @@ void main() {
 
     caso('CT-INT-08', 'receita com acentos e emoji: Flutter → API → SQLite → Flutter sem perder nada', () async {
       const titulo = 'Salário de novembro — açaí, pão & café ☕🍇';
-      final criado = await LancamentoService.adicionar(_lanc(titulo, 4500.75, '2026-11-08', _r, 'Salário'));
+      final criado = await LancamentoService.adicionar(_lanc(titulo, 4500.75, _dia(8), _r, 'Salário'));
       final row = (await srv.sql(
         '''SELECT i.id, i.amount, typeof(i.amount) AS tipo_amount, i.description, i.date, i.parcelado,
                   c.name AS categoria, c.type AS tipo_categoria, u.email
@@ -209,17 +227,17 @@ void main() {
       expect(row['amount'], 4500.75);
       expect(row['tipo_amount'], 'real');
       expect(row['description'], titulo);
-      expect(row['date'], '2026-11-08');
+      expect(row['date'], _dia(8));
       expect(row['categoria'], 'Salário');
       expect(row['tipo_categoria'], 'income');
       expect(row['email'], 'carla@teste.local');
       await LancamentoService.carregar(force: true);
       final lido = LancamentoService.getReceitas().singleWhere((l) => l.id == criado.id);
-      expect([lido.titulo, lido.valor, lido.dataApi, lido.categoria, lido.isReceita], [titulo, 4500.75, '2026-11-08', 'Salário', true]);
+      expect([lido.titulo, lido.valor, lido.dataApi, lido.categoria, lido.isReceita], [titulo, 4500.75, _dia(8), 'Salário', true]);
     });
 
     caso('CT-INT-09', 'despesa sem categoria: o app usa "Outros" e o SQLite liga à categoria de despesa', () async {
-      final criado = await LancamentoService.adicionar(_lanc('Sem categoria', 12.5, '2026-11-08', _d));
+      final criado = await LancamentoService.adicionar(_lanc('Sem categoria', 12.5, _dia(8), _d));
       final row = (await srv.sql(
         'SELECT c.name, c.type FROM expenses e JOIN categories c ON c.id = e.category_id WHERE e.id = ?',
         [int.parse(criado.id)],
@@ -228,8 +246,8 @@ void main() {
     });
 
     caso('CT-INT-10', 'categoria nova digitada no app é criada uma única vez no SQLite', () async {
-      await LancamentoService.adicionar(_lanc('Ração', 120, '2026-11-08', _d, 'Pets'));
-      await LancamentoService.adicionar(_lanc('Veterinário', 250, '2026-11-09', _d, 'Pets'));
+      await LancamentoService.adicionar(_lanc('Ração', 120, _dia(8), _d, 'Pets'));
+      await LancamentoService.adicionar(_lanc('Veterinário', 250, _dia(9), _d, 'Pets'));
       final uid = await _idUsuario('carla@teste.local');
       final cats = await srv.sql("SELECT id, type FROM categories WHERE name = 'Pets' AND user_id = ?", [uid]);
       expect(cats, hasLength(1));
@@ -239,16 +257,18 @@ void main() {
     });
 
     caso('CT-INT-11', 'compra parcelada: 3 linhas no SQLite ligadas pelo grupo e o app lê as mesmas parcelas', () async {
+      // Novembro do ano que vem: dia 30 e virada de ano, sempre no futuro.
+      final ano = _hoje.year + 1;
       final primeira = await LancamentoService.adicionar(
-          _lanc('Geladeira', 1000, '2026-11-30', _d, 'Compras'), parcelas: 3);
+          _lanc('Geladeira', 1000, _data(ano, 11, 30), _d, 'Compras'), parcelas: 3);
       final linhas = await srv.sql(
         'SELECT id, amount, date, parcelado, parcela_numero, parcela_total FROM expenses WHERE parcela_grupo = ? ORDER BY parcela_numero',
         [primeira.parcelaGrupo],
       );
       expect(linhas.map((l) => [l['amount'], l['date'], l['parcelado'], l['parcela_numero'], l['parcela_total']]).toList(), [
-        [333.34, '2026-11-30', 1, 1, 3],
-        [333.33, '2026-12-30', 1, 2, 3],
-        [333.33, '2027-01-30', 1, 3, 3],
+        [333.34, _data(ano, 11, 30), 1, 1, 3],
+        [333.33, _data(ano, 12, 30), 1, 2, 3],
+        [333.33, _data(ano + 1, 1, 30), 1, 3, 3],
       ]);
       final noCache = LancamentoService.getDespesas().where((l) => l.parcelaGrupo == primeira.parcelaGrupo).toList();
       await LancamentoService.carregar(force: true);
@@ -260,24 +280,24 @@ void main() {
     });
 
     caso('CT-INT-12', 'editar lançamento no app altera a mesma linha no SQLite (id e quantidade preservados)', () async {
-      final criado = await LancamentoService.adicionar(_lanc('Mercado', 80, '2026-11-10', _d, 'Alimentação'));
+      final criado = await LancamentoService.adicionar(_lanc('Mercado', 80, _dia(10), _d, 'Alimentação'));
       final antes = (await srv.sql('SELECT COUNT(*) AS n FROM expenses')).single['n'];
       await LancamentoService.editar(LancamentoModel(
-        id: criado.id, titulo: 'Mercado do mês', valor: 95.5, data: DateTime(2026, 11, 12), tipo: _d, categoria: 'Alimentação'));
+        id: criado.id, titulo: 'Mercado do mês', valor: 95.5, data: DateTime(_hoje.year, _hoje.month, 12), tipo: _d, categoria: 'Alimentação'));
       final row = (await srv.sql(
         'SELECT e.amount, e.description, e.date, c.name AS categoria FROM expenses e JOIN categories c ON c.id = e.category_id WHERE e.id = ?',
         [int.parse(criado.id)],
       )).single;
-      expect(row, {'amount': 95.5, 'description': 'Mercado do mês', 'date': '2026-11-12', 'categoria': 'Alimentação'});
+      expect(row, {'amount': 95.5, 'description': 'Mercado do mês', 'date': _dia(12), 'categoria': 'Alimentação'});
       expect((await srv.sql('SELECT COUNT(*) AS n FROM expenses')).single['n'], antes);
       await LancamentoService.carregar(force: true);
       final lido = LancamentoService.getDespesas().singleWhere((l) => l.id == criado.id);
-      expect([lido.titulo, lido.valor, lido.dataApi], ['Mercado do mês', 95.5, '2026-11-12']);
+      expect([lido.titulo, lido.valor, lido.dataApi], ['Mercado do mês', 95.5, _dia(12)]);
     });
 
     caso('CT-INT-13', 'excluir lançamento e parcelamento no app apaga as linhas do SQLite', () async {
-      final avulso = await LancamentoService.adicionar(_lanc('Cinema', 45, '2026-11-14', _d, 'Lazer'));
-      final parcela = await LancamentoService.adicionar(_lanc('Curso', 600, '2026-11-15', _d, 'Outros'), parcelas: 6);
+      final avulso = await LancamentoService.adicionar(_lanc('Cinema', 45, _dia(14), _d, 'Lazer'));
+      final parcela = await LancamentoService.adicionar(_lanc('Curso', 600, _dia(15), _d, 'Outros'), parcelas: 6);
       await LancamentoService.remover(avulso);
       expect(await srv.sql('SELECT id FROM expenses WHERE id = ?', [int.parse(avulso.id)]), isEmpty);
       final n = await LancamentoService.removerParcelamento(parcela);
@@ -287,8 +307,8 @@ void main() {
     });
 
     caso('CT-INT-14', 'saldo igual nas três camadas: app (cache), API (/dashboard) e SQLite (SUM)', () async {
-      await LancamentoService.adicionar(_lanc('Freela', 1200.5, '2026-11-20', _r, 'Freelance'));
-      await LancamentoService.adicionar(_lanc('Luz', 250.25, '2026-11-21', _d, 'Moradia'));
+      await LancamentoService.adicionar(_lanc('Freela', 1200.5, _dia(20), _r, 'Freelance'));
+      await LancamentoService.adicionar(_lanc('Luz', 250.25, _dia(21), _d, 'Moradia'));
       await LancamentoService.carregar(force: true);
       final uid = await _idUsuario('carla@teste.local');
       final soma = (await srv.sql(
@@ -306,8 +326,8 @@ void main() {
     });
 
     caso('CT-INT-15', 'valores-limite (R\$ 0,01 e R\$ 999.999.999,99) chegam iguais ao SQLite e voltam iguais ao app', () async {
-      final a = await LancamentoService.adicionar(_lanc('Centavo', 0.01, '2026-11-01', _r, 'Outros'));
-      final b = await LancamentoService.adicionar(_lanc('Prêmio', 999999999.99, '2026-11-01', _r, 'Outros'));
+      final a = await LancamentoService.adicionar(_lanc('Centavo', 0.01, _dia(1), _r, 'Outros'));
+      final b = await LancamentoService.adicionar(_lanc('Prêmio', 999999999.99, _dia(1), _r, 'Outros'));
       final rows = await srv.sql('SELECT id, amount FROM incomes WHERE id IN (?, ?) ORDER BY amount', [int.parse(a.id), int.parse(b.id)]);
       expect(rows.map((r) => r['amount']), [0.01, 999999999.99]);
       await LancamentoService.carregar(force: true);
@@ -317,15 +337,16 @@ void main() {
     });
 
     caso('CT-INT-16', 'datas especiais (29/02, virada de ano) chegam iguais ao SQLite, ao filtro por mês e ao app', () async {
-      final datas = ['2028-02-29', '2026-12-31', '2027-01-01'];
+      final bissexto = _anoBissexto;
+      final datas = [_data(bissexto, 2, 29), _data(_hoje.year + 1, 12, 31), _data(_hoje.year + 2, 1, 1)];
       final ids = <String>[];
       for (final d in datas) {
         ids.add((await LancamentoService.adicionar(_lanc('Data $d', 10, d, _d, 'Outros'))).id);
       }
       final rows = await srv.sql('SELECT date FROM expenses WHERE id IN (${ids.join(',')}) ORDER BY id');
       expect(rows.map((r) => r['date']), datas);
-      final fev = await ApiClient.get('/expenses?month=2028-02') as List;
-      expect(fev.map((e) => e['date']), ['2028-02-29']);
+      final fev = await ApiClient.get('/expenses?month=$bissexto-02') as List;
+      expect(fev.map((e) => e['date']), [datas.first]);
       await LancamentoService.carregar(force: true);
       for (var i = 0; i < ids.length; i++) {
         expect(LancamentoService.getDespesas().singleWhere((l) => l.id == ids[i]).dataApi, datas[i]);
@@ -336,7 +357,7 @@ void main() {
       final antes = (await srv.sql('SELECT COUNT(*) AS n FROM incomes')).single['n'];
       final cache = LancamentoService.getAll().length;
       await expectLater(
-        LancamentoService.adicionar(_lanc('Negativo', -10, '2026-11-01', _r, 'Outros')),
+        LancamentoService.adicionar(_lanc('Negativo', -10, _dia(1), _r, 'Outros')),
         throwsA(isA<ApiException>()
             .having((e) => e.statusCode, 'statusCode', 400)
             .having((e) => e.message, 'message', 'amount deve ser um número positivo')),
@@ -352,7 +373,7 @@ void main() {
       expect(CategoriaService.nomes(_d), contains('Assinaturas'));
       final status = await _outroAparelho('DELETE', '/categories/$assinaturas', (await _tokenSalvo())!);
       expect(status, 204);
-      final criado = await LancamentoService.adicionar(_lanc('Streaming', 39.9, '2026-11-08', _d, 'Assinaturas'));
+      final criado = await LancamentoService.adicionar(_lanc('Streaming', 39.9, _dia(8), _d, 'Assinaturas'));
       final row = (await srv.sql(
         'SELECT c.name FROM expenses e JOIN categories c ON c.id = e.category_id WHERE e.id = ?', [int.parse(criado.id)])).single;
       expect(row['name'], 'Assinaturas');
@@ -456,7 +477,7 @@ void main() {
         final metas = await MetaService.carregar();
         expect({for (final m in metas) m.titulo: m.icone},
             {'Reserva': 'flag', 'Viagem': 'flight', 'Praia': 'flight', 'Sem ícone': 'flag'});
-        final p = await LancamentoService.adicionar(_lanc('Sofá', 900, '2026-11-08', _d, 'Moradia'), parcelas: 3);
+        final p = await LancamentoService.adicionar(_lanc('Sofá', 900, _dia(8), _d, 'Moradia'), parcelas: 3);
         expect((await legado.sql('SELECT COUNT(*) AS n FROM expenses WHERE parcela_grupo = ?', [p.parcelaGrupo])).single['n'], 3);
       } finally {
         File('$pastaEvidencias/api-log-legado.txt').writeAsStringSync(legado.log);
