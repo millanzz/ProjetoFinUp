@@ -534,6 +534,10 @@ class _Corte extends CustomClipper<Rect> {
 
 /// Mantém todas as abas vivas e, ao trocar, faz o conteúdo entrar do lado
 /// da aba escolhida. As abas escondidas não gastam animação.
+///
+/// Só uma aba é desenhada por vez: a antiga sai, depois a nova entra. Quem
+/// some e aparece é um véu da cor do fundo; deixar a tela inteira
+/// transparente custaria uma camada extra a cada quadro.
 class AbasAnimadas extends StatefulWidget {
   final int index;
   final List<Widget> children;
@@ -552,16 +556,32 @@ class _AbasAnimadasState extends State<AbasAnimadas> with SingleTickerProviderSt
   )..addStatusListener((s) {
       if (s == AnimationStatus.completed) setState(() => _anterior = null);
     });
+
+  /// Parte da animação em que a aba antiga ainda está na tela.
+  static const _saida = 0.25;
+
   int? _anterior;
   int _lado = 1;
+
+  bool get _saindo => _anterior != null && _c.value < _saida;
+
+  /// 0 mostra a aba; 1 a cobre por inteiro.
+  double get _veu {
+    if (_saindo) return _c.value / _saida;
+    final t = ((_c.value - _saida) / (1 - _saida)).clamp(0.0, 1.0);
+    return 1 - Curves.easeOut.transform(t);
+  }
 
   @override
   void didUpdateWidget(AbasAnimadas old) {
     super.didUpdateWidget(old);
     if (old.index == widget.index) return;
-    _anterior = Movimento.reduzido(context) ? null : old.index;
+    // Em toques seguidos, continua do véu que já está na tela, sem piscar.
+    final inicio = _saindo ? _c.value : _veu * _saida;
+    if (!_saindo) _anterior = old.index;
+    if (Movimento.reduzido(context)) _anterior = null;
     _lado = widget.index > old.index ? 1 : -1;
-    _c.forward(from: 0);
+    _c.forward(from: _anterior == null ? _saida : inicio);
   }
 
   @override
@@ -573,44 +593,52 @@ class _AbasAnimadasState extends State<AbasAnimadas> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final parado = Movimento.reduzido(context);
+    final fundo = context.fin.bg;
     return Stack(
       fit: StackFit.expand,
       children: [
         for (var i = 0; i < widget.children.length; i++) _aba(i, parado),
+        IgnorePointer(
+          child: AnimatedBuilder(
+            animation: _c,
+            builder: (_, __) {
+              final veu = _veu;
+              return veu == 0
+                  ? const SizedBox.shrink()
+                  : ColoredBox(color: fundo.withValues(alpha: veu));
+            },
+          ),
+        ),
       ],
     );
   }
 
   Widget _aba(int i, bool parado) {
     final atual = i == widget.index;
-    final saindo = i == _anterior;
-    return Offstage(
+    return TickerMode(
       key: ValueKey(i),
-      offstage: !atual && !saindo,
-      child: TickerMode(
-        enabled: atual,
-        child: IgnorePointer(
-          ignoring: !atual,
-          child: ExcludeFocus(
-            excluding: !atual,
-            child: AnimatedBuilder(
-              animation: _c,
-              child: RepaintBoundary(child: widget.children[i]),
-              builder: (_, child) {
-                final entra = Movimento.suave.transform(_c.value);
-                final sai = (_c.value / 0.4).clamp(0.0, 1.0);
-                final opacidade = atual ? entra : (saindo ? 1 - sai : 1.0);
-                final dx = parado
-                    ? 0.0
-                    : atual
-                        ? _lado * 26 * (1 - entra)
-                        : (saindo ? -_lado * 18 * sai : 0.0);
-                return Opacity(
-                  opacity: opacidade.clamp(0.0, 1.0),
-                  child: Transform.translate(offset: Offset(dx, 0), child: child),
-                );
-              },
-            ),
+      enabled: atual,
+      child: IgnorePointer(
+        ignoring: !atual,
+        child: ExcludeFocus(
+          excluding: !atual,
+          child: AnimatedBuilder(
+            animation: _c,
+            child: RepaintBoundary(child: widget.children[i]),
+            builder: (_, child) {
+              final saindo = _saindo;
+              final entra = Movimento.suave
+                  .transform(((_c.value - _saida) / (1 - _saida)).clamp(0.0, 1.0));
+              final dx = parado
+                  ? 0.0
+                  : saindo
+                      ? -_lado * 14 * Curves.easeIn.transform(_c.value / _saida)
+                      : _lado * 26 * (1 - entra);
+              return Offstage(
+                offstage: i != (saindo ? _anterior : widget.index),
+                child: Transform.translate(offset: Offset(dx, 0), child: child),
+              );
+            },
           ),
         ),
       ),
