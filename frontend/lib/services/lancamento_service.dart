@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/formatters.dart';
+import '../core/movimento.dart';
 import '../models/lancamento_model.dart';
 import 'api_client.dart';
 import 'categoria_service.dart';
@@ -221,6 +222,7 @@ class LancamentoService {
       _lancamentos
         ..addAll(criadas.where(_naJanela))
         ..sort((a, b) => b.data.compareTo(a.data));
+      ListasVivas.marcarNovos(criadas.map((l) => l.chave));
       await _atualizarResumo(criadas.map((l) => l.data));
       _notificar();
       return criadas.first;
@@ -236,6 +238,7 @@ class LancamentoService {
       parcelado: lancamento.parcelado,
     );
 
+    ListasVivas.marcarNovos([criado.chave]);
     if (_naJanela(criado)) {
       _lancamentos
         ..add(criado)

@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -10,7 +12,9 @@ enum FinTone { primary, coral, green }
 /// "FinUp Escuro" do Figma. Acesse com `context.fin`.
 @immutable
 class FinColors extends ThemeExtension<FinColors> {
-  final bool isDark;
+
+  /// 0 = claro, 1 = escuro. Fica no meio do caminho durante a troca de tema.
+  final double escuro;
   final Color bg, surface, inset, outlineVar, outline;
   final Color text, textVar, primary, onPrimary;
   final Color income, expense, done;
@@ -21,7 +25,7 @@ class FinColors extends ThemeExtension<FinColors> {
   final List<Color> gPrimary, gCoral, gGreen, gConvex, gConcave;
 
   const FinColors({
-    required this.isDark,
+    required this.escuro,
     required this.bg,
     required this.surface,
     required this.inset,
@@ -48,7 +52,7 @@ class FinColors extends ThemeExtension<FinColors> {
   });
 
   static const light = FinColors(
-    isDark: false,
+    escuro: 0,
     bg: Color(0xffE3EBF6),
     surface: Color(0xffF4F8FD),
     inset: Color(0xffD9E3F0),
@@ -75,7 +79,7 @@ class FinColors extends ThemeExtension<FinColors> {
   );
 
   static const dark = FinColors(
-    isDark: true,
+    escuro: 1,
     bg: Color(0xff151D2E),
     surface: Color(0xff1C273C),
     inset: Color(0xff111827),
@@ -101,6 +105,14 @@ class FinColors extends ThemeExtension<FinColors> {
     gConcave: [Color(0xff10172A), Color(0xff222D46)],
   );
 
+  /// Para decisões de sim ou não (imagem, ícones do sistema).
+  bool get isDark => escuro >= 0.5;
+
+  /// Valor entre o do tema claro e o do escuro.
+  double entre(double claro, double noEscuro) => lerpDouble(claro, noEscuro, escuro)!;
+
+  Color corEntre(Color claro, Color noEscuro) => Color.lerp(claro, noEscuro, escuro)!;
+
   List<Color> tone(FinTone t) => switch (t) {
         FinTone.primary => gPrimary,
         FinTone.coral => gCoral,
@@ -119,8 +131,37 @@ class FinColors extends ThemeExtension<FinColors> {
 
   @override
   FinColors lerp(ThemeExtension<FinColors>? other, double t) {
-    if (other is! FinColors) return this;
-    return t < 0.5 ? this : other;
+    if (other is! FinColors || t == 0) return this;
+    if (t == 1) return other;
+    Color cor(Color a, Color b) => Color.lerp(a, b, t)!;
+    List<Color> cores(List<Color> a, List<Color> b) =>
+        [for (var i = 0; i < a.length; i++) cor(a[i], b[i])];
+    return FinColors(
+      escuro: lerpDouble(escuro, other.escuro, t)!,
+      bg: cor(bg, other.bg),
+      surface: cor(surface, other.surface),
+      inset: cor(inset, other.inset),
+      outlineVar: cor(outlineVar, other.outlineVar),
+      outline: cor(outline, other.outline),
+      text: cor(text, other.text),
+      textVar: cor(textVar, other.textVar),
+      primary: cor(primary, other.primary),
+      onPrimary: cor(onPrimary, other.onPrimary),
+      income: cor(income, other.income),
+      expense: cor(expense, other.expense),
+      done: cor(done, other.done),
+      shadowDark: cor(shadowDark, other.shadowDark),
+      shadowLight: cor(shadowLight, other.shadowLight),
+      invSurface: cor(invSurface, other.invSurface),
+      onInvSurface: cor(onInvSurface, other.onInvSurface),
+      invPrimary: cor(invPrimary, other.invPrimary),
+      scrim: cor(scrim, other.scrim),
+      gPrimary: cores(gPrimary, other.gPrimary),
+      gCoral: cores(gCoral, other.gCoral),
+      gGreen: cores(gGreen, other.gGreen),
+      gConvex: cores(gConvex, other.gConvex),
+      gConcave: cores(gConcave, other.gConcave),
+    );
   }
 }
 
@@ -168,57 +209,71 @@ class FinFx {
         spreadRadius: spread,
       );
 
-  static List<BoxShadow> raised(FinColors c, double d) => c.isDark
-      ? [
-          _ds(Colors.black, 0.55, d, d, d * 2.2),
-          _ds(c.shadowLight, 0.55, -d * 0.7, -d * 0.7, d * 1.8),
-          _ds(Colors.black, 0.35, 0, d * 0.35, d * 0.6, -d * 0.2),
-        ]
-      : [
+  /// Escolhe o efeito do tema atual ou, durante a troca, mistura os dois.
+  static List<BoxShadow> _tema(
+    FinColors c,
+    List<BoxShadow> Function() claro,
+    List<BoxShadow> Function() noEscuro,
+  ) {
+    if (c.escuro == 0) return claro();
+    if (c.escuro == 1) return noEscuro();
+    return BoxShadow.lerpList(claro(), noEscuro(), c.escuro)!;
+  }
+
+  static List<BoxShadow> raised(FinColors c, double d) => _tema(
+        c,
+        () => [
           _ds(c.shadowDark, 0.6, d, d, d * 2.2),
           _ds(Colors.white, 0.95, -d * 0.85, -d * 0.85, d * 2),
           _ds(c.shadowDark, 0.3, 0, d * 0.35, d * 0.6, -d * 0.2),
-        ];
+        ],
+        () => [
+          _ds(Colors.black, 0.55, d, d, d * 2.2),
+          _ds(c.shadowLight, 0.55, -d * 0.7, -d * 0.7, d * 1.8),
+          _ds(Colors.black, 0.35, 0, d * 0.35, d * 0.6, -d * 0.2),
+        ],
+      );
 
   /// Halo da própria cor para superfícies coloridas.
-  static List<BoxShadow> glow(FinColors c, Color col, double d) => c.isDark
-      ? [
-          _ds(col, 0.4, 0, d, d * 2.4, -d * 0.35),
-          _ds(Colors.black, 0.5, d * 0.5, d * 0.6, d * 2),
-        ]
-      : [
+  static List<BoxShadow> glow(FinColors c, Color col, double d) => _tema(
+        c,
+        () => [
           _ds(col, 0.45, 0, d, d * 2.4, -d * 0.35),
           _ds(c.shadowDark, 0.45, d * 0.5, d * 0.6, d * 2),
           _ds(Colors.white, 0.85, -d * 0.6, -d * 0.6, d * 1.6),
-        ];
+        ],
+        () => [
+          _ds(col, 0.4, 0, d, d * 2.4, -d * 0.35),
+          _ds(Colors.black, 0.5, d * 0.5, d * 0.6, d * 2),
+        ],
+      );
 
   /// Sombras internas das superfícies côncavas.
-  static List<BoxShadow> inset(FinColors c, double d) => c.isDark
-      ? [
-          _ds(Colors.black, 0.7, d, d, d * 1.8),
-          _ds(c.shadowLight, 0.45, -d * 0.9, -d * 0.9, d * 1.6),
-        ]
-      : [
+  static List<BoxShadow> inset(FinColors c, double d) => _tema(
+        c,
+        () => [
           _ds(c.shadowDark, 0.75, d, d, d * 1.8),
           _ds(Colors.white, 0.9, -d * 0.9, -d * 0.9, d * 1.6),
-        ];
+        ],
+        () => [
+          _ds(Colors.black, 0.7, d, d, d * 1.8),
+          _ds(c.shadowLight, 0.45, -d * 0.9, -d * 0.9, d * 1.6),
+        ],
+      );
 
   /// Bisel da borda (branco em cima/esquerda, escuro embaixo/direita).
   static LinearGradient bevel(FinColors c, [double o = 1]) => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         stops: const [0, 0.5, 1],
-        colors: c.isDark
-            ? [
-                Colors.white.withValues(alpha: 0.14 * o),
-                Colors.white.withValues(alpha: 0.03 * o),
-                Colors.black.withValues(alpha: 0.5 * o),
-              ]
-            : [
-                Colors.white.withValues(alpha: 0.95 * o),
-                Colors.white.withValues(alpha: 0.2 * o),
-                c.shadowDark.withValues(alpha: 0.45 * o),
-              ],
+        colors: [
+          Colors.white.withValues(alpha: c.entre(0.95, 0.14) * o),
+          Colors.white.withValues(alpha: c.entre(0.2, 0.03) * o),
+          c.corEntre(
+            c.shadowDark.withValues(alpha: 0.45 * o),
+            Colors.black.withValues(alpha: 0.5 * o),
+          ),
+        ],
       );
 
   /// Verniz no topo das superfícies.
@@ -250,11 +305,11 @@ class FinFx {
       ];
 
   /// Texto "gravado" (realce branco embaixo) — só no tema claro.
-  static List<Shadow>? emboss(FinColors c) => c.isDark
+  static List<Shadow>? emboss(FinColors c) => c.escuro == 1
       ? null
       : [
           Shadow(
-            color: Colors.white.withValues(alpha: 0.9),
+            color: Colors.white.withValues(alpha: c.entre(0.9, 0)),
             offset: const Offset(0, 1),
           ),
         ];

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/movimento.dart';
 import '../models/meta_model.dart';
 import 'api_client.dart';
 
@@ -14,11 +15,17 @@ class MetaService {
 
   static List<MetaModel> get metas => List.unmodifiable(_metas);
 
-  static Future<List<MetaModel>> carregar() async {
+  static Future<List<MetaModel>> carregar({bool marcarNovas = false}) async {
     final dados = await ApiClient.get('/goals');
+    final antes = {for (final m in _metas) m.chave};
     _metas = (dados as List)
         .map((m) => MetaModel.fromApi(Map<String, dynamic>.from(m as Map)))
         .toList();
+    if (marcarNovas) {
+      ListasVivas.marcarNovos(
+        _metas.map((m) => m.chave).where((k) => !antes.contains(k)),
+      );
+    }
     revisao.value++;
     return _metas;
   }
@@ -35,7 +42,7 @@ class MetaService {
       'current_amount': valorInicial,
       'icon': icone,
     });
-    await carregar();
+    await carregar(marcarNovas: true);
   }
 
   /// Soma um aporte à meta. A soma é feita no servidor, então dois

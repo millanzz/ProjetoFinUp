@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
+import '../core/movimento.dart';
 import 'fin_controls.dart';
 import 'fin_surface.dart';
 
@@ -101,50 +102,52 @@ Future<T?> showFinDialog<T>({
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
         final c = ctx.fin;
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: FinSurface.convex(
-            depth: 12,
-            borderRadius: BorderRadius.circular(28),
-            padding: const EdgeInsets.fromLTRB(24, 24, 16, 12),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Row(
-                      children: [
-                        if (icone != null) ...[
-                          Icon(icone, color: c.primary, size: 24),
-                          const SizedBox(width: 10),
-                        ],
-                        Expanded(
-                          child: Text(
-                            titulo,
-                            style: FinType.titleL.copyWith(
-                              color: c.text,
-                              shadows: FinFx.emboss(c),
+        return _CresceAoAbrir(
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: FinSurface.convex(
+              depth: 12,
+              borderRadius: BorderRadius.circular(28),
+              padding: const EdgeInsets.fromLTRB(24, 24, 16, 12),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Row(
+                        children: [
+                          if (icone != null) ...[
+                            Icon(icone, color: c.primary, size: 24),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Text(
+                              titulo,
+                              style: FinType.titleL.copyWith(
+                                color: c.text,
+                                shadows: FinFx.emboss(c),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: conteudo(ctx, setState),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    children: acoes(ctx, setState),
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: conteudo(ctx, setState),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      children: acoes(ctx, setState),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -152,6 +155,22 @@ Future<T?> showFinDialog<T>({
       },
     ),
   );
+}
+
+/// O diálogo cresce um pouco ao aparecer.
+class _CresceAoAbrir extends StatelessWidget {
+  final Widget child;
+
+  const _CresceAoAbrir({required this.child});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: Movimento.de(context, const Duration(milliseconds: 280)),
+        curve: Movimento.suave,
+        child: child,
+        builder: (_, t, child) => Transform.scale(scale: 0.9 + 0.1 * t, child: child),
+      );
 }
 
 /// Confirmação simples (excluir, sair…). Retorna true se confirmou.
@@ -191,6 +210,10 @@ Future<T?> showFinSheet<T>({
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: context.fin.scrim.withValues(alpha: 0.45),
+    sheetAnimationStyle: AnimationStyle(
+      duration: Movimento.de(context, const Duration(milliseconds: 360)),
+      reverseDuration: Movimento.de(context, const Duration(milliseconds: 220)),
+    ),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
         final c = ctx.fin;
@@ -210,7 +233,7 @@ Future<T?> showFinSheet<T>({
             ),
             foregroundDecoration: BoxDecoration(
               borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-              gradient: FinFx.gloss(c.isDark ? 0.05 : 0.8, 0.2),
+              gradient: FinFx.gloss(c.entre(0.8, 0.05), 0.2),
             ),
             child: SafeArea(
               top: false,

@@ -29,6 +29,9 @@ class LancamentoModel {
 
   bool get isReceita => tipo == TipoLancamento.receita;
 
+  /// Identifica a linha nas listas (receitas e despesas têm ids separados).
+  String get chave => '${tipo.name}-$id';
+
   /// Faz parte de um parcelamento com 2 ou mais parcelas.
   bool get isParcela => parcelaGrupo != null && (parcelaTotal ?? 0) > 1;
 

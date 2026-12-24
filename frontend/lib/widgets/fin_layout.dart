@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
+import '../core/movimento.dart';
 import '../models/lancamento_model.dart';
 import 'fin_controls.dart';
+import 'fin_movimento.dart';
 import 'fin_surface.dart';
 
 /// Barra superior (64px): ícone à esquerda, título e ações.
@@ -107,13 +111,14 @@ class Groove extends StatelessWidget {
         children: [
           Container(
             height: 1,
-            color: (c.isDark ? c.shadowDark : c.outlineVar).withValues(alpha: 0.9),
+            color: c.corEntre(c.outlineVar, c.shadowDark).withValues(alpha: 0.9),
           ),
           Container(
             height: 1,
-            color: c.isDark
-                ? const Color(0xff2B3B5E).withValues(alpha: 0.5)
-                : Colors.white.withValues(alpha: 0.95),
+            color: c.corEntre(
+              Colors.white.withValues(alpha: 0.95),
+              const Color(0xff2B3B5E).withValues(alpha: 0.5),
+            ),
           ),
         ],
       ),
@@ -122,11 +127,25 @@ class Groove extends StatelessWidget {
 }
 
 /// Card convexo com linhas separadas por sulcos.
+///
+/// Com [chaves] (uma por linha), as linhas abrem espaço ao entrar e encolhem
+/// ao sair; ver [ListasVivas].
 class ListCard extends StatelessWidget {
   final List<Widget> rows;
+  final List<String>? chaves;
   final double inset;
 
-  const ListCard({super.key, required this.rows, this.inset = 72});
+  const ListCard({super.key, required this.rows, this.chaves, this.inset = 72});
+
+  Widget _linha(int i) {
+    final linha = i == rows.length - 1
+        ? rows[i]
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [rows[i], Groove(inset: inset)],
+          );
+    return chaves == null ? linha : LinhaViva(chave: chaves![i], child: linha);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -134,10 +153,7 @@ class ListCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < rows.length; i++) ...[
-            rows[i],
-            if (i < rows.length - 1) Groove(inset: inset),
-          ],
+          for (var i = 0; i < rows.length; i++) _linha(i),
         ],
       ),
     );
@@ -254,8 +270,10 @@ class CategoriasCard extends StatelessWidget {
 class LancRow extends StatelessWidget {
   final LancamentoModel lancamento;
   final String? subtitulo;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
+
+  /// Recebe o contexto da linha: a tela de edição nasce dela.
+  final void Function(BuildContext linha)? onTap;
+  final void Function(BuildContext linha)? onLongPress;
 
   const LancRow({
     super.key,
@@ -279,8 +297,8 @@ class LancRow extends StatelessWidget {
     final sub = parcela == null ? base : '$base · $parcela';
 
     return InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
+      onTap: onTap == null ? null : () => onTap!(context),
+      onLongPress: onLongPress == null ? null : () => onLongPress!(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
@@ -365,11 +383,30 @@ class EmptyCard extends StatelessWidget {
 }
 
 /// Chip de mês/ano ("Out 2026 ⌄").
-class MonthChip extends StatelessWidget {
+class MonthChip extends StatefulWidget {
   final DateTime? mes;
-  final VoidCallback onTap;
+
+  /// Abre a folha de meses; a seta fica virada até ela fechar.
+  final Future<void> Function() onTap;
 
   const MonthChip({super.key, required this.mes, required this.onTap});
+
+  @override
+  State<MonthChip> createState() => _MonthChipState();
+}
+
+class _MonthChipState extends State<MonthChip> {
+  bool _aberto = false;
+
+  Future<void> _abrir() async {
+    if (_aberto) return;
+    setState(() => _aberto = true);
+    try {
+      await widget.onTap();
+    } finally {
+      if (mounted) setState(() => _aberto = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -379,17 +416,20 @@ class MonthChip extends StatelessWidget {
       depth: 4,
       borderRadius: BorderRadius.circular(12),
       padding: const EdgeInsets.only(left: 14, right: 10),
-      onTap: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            mes == null ? 'Tudo' : Fmt.mesAno(mes!),
-            style: FinType.labelL.copyWith(color: c.text, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(width: 4),
-          Icon(Icons.expand_more, size: 18, color: c.text),
-        ],
+      onTap: _abrir,
+      child: Center(
+        widthFactor: 1,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TrocaTexto(
+              widget.mes == null ? 'Tudo' : Fmt.mesAno(widget.mes!),
+              style: FinType.labelL.copyWith(color: c.text, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(width: 4),
+            SetaQueGira(aberto: _aberto, size: 18, color: c.text),
+          ],
+        ),
       ),
     );
   }
@@ -399,7 +439,9 @@ class MonthChip extends StatelessWidget {
 class FinFab extends StatelessWidget {
   final String label;
   final FinTone tone;
-  final VoidCallback onTap;
+
+  /// Recebe o contexto do botão: a tela que ele abre nasce dele.
+  final void Function(BuildContext botao) onTap;
 
   const FinFab({
     super.key,
@@ -412,27 +454,32 @@ class FinFab extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(right: 2, bottom: 2),
-      child: FinSurface.colored(
-        tone: tone,
-        height: 58,
-        depth: 12,
-        borderRadius: BorderRadius.circular(20),
-        padding: const EdgeInsets.only(left: 18, right: 22),
-        onTap: onTap,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.add, size: 24, color: Colors.white, shadows: FinFx.textOnColor(0.25)),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: FinType.labelL.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                shadows: FinFx.textOnColor(0.25),
-              ),
+      child: Builder(
+        builder: (botao) => FinSurface.colored(
+          tone: tone,
+          height: 58,
+          depth: 12,
+          borderRadius: BorderRadius.circular(20),
+          padding: const EdgeInsets.only(left: 18, right: 22),
+          onTap: () => onTap(botao),
+          child: Center(
+            widthFactor: 1,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add, size: 24, color: Colors.white, shadows: FinFx.textOnColor(0.25)),
+                const SizedBox(width: 10),
+                Text(
+                  label,
+                  style: FinType.labelL.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    shadows: FinFx.textOnColor(0.25),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -447,7 +494,8 @@ class FinNavItem {
   const FinNavItem(this.label, this.icon);
 }
 
-/// Barra de navegação inferior de 5 abas.
+/// Barra de navegação inferior de 5 abas. A pílula azul desliza até a aba
+/// escolhida.
 class FinNavBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -468,31 +516,58 @@ class FinNavBar extends StatelessWidget {
         gradient: FinFx.diag(c.gConvex),
         border: Border(
           top: BorderSide(
-            color: Colors.white.withValues(alpha: c.isDark ? 0.12 : 0.95),
+            color: Colors.white.withValues(alpha: c.entre(0.95, 0.12)),
           ),
         ),
         boxShadow: [
           BoxShadow(
-            color: c.isDark
-                ? Colors.black.withValues(alpha: 0.45)
-                : const Color(0xff1D4ED8).withValues(alpha: 0.10),
+            color: c.corEntre(
+              const Color(0xff1D4ED8).withValues(alpha: 0.10),
+              Colors.black.withValues(alpha: 0.45),
+            ),
             offset: const Offset(0, -6),
             blurRadius: 18,
           ),
         ],
       ),
       foregroundDecoration: BoxDecoration(
-        gradient: FinFx.gloss(c.isDark ? 0.05 : 0.8, 0.35),
+        gradient: FinFx.gloss(c.entre(0.8, 0.05), 0.35),
       ),
       child: SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 10, 8, 18),
-          child: Row(
-            children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(child: _item(context, i)),
-            ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final celula = box.maxWidth / items.length;
+              final largura = math.min(56.0, celula);
+              return Stack(
+                children: [
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: index.toDouble()),
+                    duration: Movimento.de(context, Movimento.pilula),
+                    curve: Movimento.suave,
+                    builder: (_, i, child) => Positioned(
+                      left: celula * i + (celula - largura) / 2,
+                      top: 0,
+                      child: child!,
+                    ),
+                    child: FinSurface.colored(
+                      width: largura,
+                      height: 34,
+                      depth: 4,
+                      borderRadius: BorderRadius.circular(17),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < items.length; i++)
+                        Expanded(child: _item(context, i)),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -516,25 +591,18 @@ class FinNavBar extends StatelessWidget {
             SizedBox(
               width: 56,
               height: 34,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: sel
-                    ? FinSurface.colored(
-                        key: const ValueKey('sel'),
-                        width: 56,
-                        height: 34,
-                        depth: 4,
-                        borderRadius: BorderRadius.circular(17),
-                        alignment: Alignment.center,
-                        child: Icon(it.icon,
-                            size: 22,
-                            color: Colors.white,
-                            shadows: FinFx.textOnColor(0.25)),
-                      )
-                    : Center(
-                        key: const ValueKey('off'),
-                        child: Icon(it.icon, size: 22, color: c.textVar),
-                      ),
+              child: Ligado(
+                ligado: sel,
+                builder: (_, t, __) => Transform.translate(
+                  // O ícone escolhido sobe um pouco ao receber a pílula.
+                  offset: Offset(0, Movimento.reduzido(context) ? 0 : 6 * t * (1 - t)),
+                  child: Icon(
+                    it.icon,
+                    size: 22,
+                    color: Color.lerp(c.textVar, Colors.white, t),
+                    shadows: t >= 0.5 ? FinFx.textOnColor(0.25) : null,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 4),

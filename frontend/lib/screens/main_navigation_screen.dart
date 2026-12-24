@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/app_theme.dart';
 import '../services/lancamento_service.dart';
 import '../widgets/fin_layout.dart';
+import '../widgets/fin_movimento.dart';
 import 'historico_screen.dart';
 import 'home_screen.dart';
 import 'lancamentos_screen.dart';
@@ -86,7 +87,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         },
         child: Scaffold(
           backgroundColor: context.fin.bg,
-          body: IndexedStack(index: _selectedIndex, children: _screens),
+          body: AbasAnimadas(index: _selectedIndex, children: _screens),
           bottomNavigationBar: FinNavBar(
             index: _selectedIndex,
             onTap: _onItemTapped,

@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
+import '../core/movimento.dart';
+import '../core/transicoes.dart';
 import '../models/lancamento_model.dart';
 import '../screens/lancamento_form_screen.dart';
 import '../services/lancamento_service.dart';
 import 'fin_controls.dart';
 import 'fin_feedback.dart';
+import 'fin_movimento.dart';
 import 'fin_surface.dart';
 
 /// Fluxos de lançamento usados em várias telas.
@@ -14,15 +17,20 @@ class LancamentoAcoes {
   LancamentoAcoes._();
 
   /// Abre o formulário de criação e, ao salvar, mostra a snackbar
-  /// "Despesa salva · Desfazer".
+  /// "Despesa salva · Desfazer". O formulário nasce de [origem] (o botão).
   static Future<void> novo(
     BuildContext context,
     TipoLancamento tipo, {
     bool acimaDoFab = false,
+    BuildContext? origem,
   }) async {
     final criado = await Navigator.push<Object?>(
       context,
-      MaterialPageRoute(builder: (_) => LancamentoFormScreen(tipo: tipo)),
+      RotaExpandir(
+        origem: origem,
+        tone: tipo == TipoLancamento.receita ? FinTone.primary : FinTone.coral,
+        builder: (_) => LancamentoFormScreen(tipo: tipo),
+      ),
     );
     if (criado is! LancamentoModel || !context.mounted) return;
 
@@ -35,7 +43,11 @@ class LancamentoAcoes {
       onAcao: () async {
         try {
           // Desfazer um parcelamento remove todas as parcelas.
-          await LancamentoService.removerParcelamento(criado);
+          await ListasVivas.retirar(
+            context,
+            _parcelasDe(criado),
+            () => LancamentoService.removerParcelamento(criado),
+          );
         } catch (_) {
           if (context.mounted) {
             showFinSnack(context, 'Não foi possível desfazer.', erro: true);
@@ -45,8 +57,20 @@ class LancamentoAcoes {
     );
   }
 
-  static Future<void> editar(BuildContext context, LancamentoModel l) async {
-    final ok = await LancamentoFormScreen.abrirEdicao(context, l);
+  /// Linhas do mesmo parcelamento (ou só a própria, se não for parcela).
+  static Iterable<String> _parcelasDe(LancamentoModel l) => l.parcelaGrupo == null
+      ? [l.chave]
+      : LancamentoService.getAll()
+          .where((x) => x.parcelaGrupo == l.parcelaGrupo && x.tipo == l.tipo)
+          .map((x) => x.chave)
+          .followedBy([l.chave]);
+
+  static Future<void> editar(
+    BuildContext context,
+    LancamentoModel l, {
+    BuildContext? origem,
+  }) async {
+    final ok = await LancamentoFormScreen.abrirEdicao(context, l, origem: origem);
     if (ok == true && context.mounted) {
       showFinSnack(context, 'Lançamento atualizado');
     }
@@ -64,7 +88,7 @@ class LancamentoAcoes {
     if (!confirmar || !context.mounted) return;
 
     try {
-      await LancamentoService.remover(l);
+      await ListasVivas.retirar(context, [l.chave], () => LancamentoService.remover(l));
       if (context.mounted) showFinSnack(context, 'Lançamento excluído');
     } catch (_) {
       if (context.mounted) {
@@ -101,10 +125,14 @@ class LancamentoAcoes {
 
     try {
       if (escolha == 'todas') {
-        final n = await LancamentoService.removerParcelamento(l);
+        final n = await ListasVivas.retirar(
+          context,
+          _parcelasDe(l),
+          () => LancamentoService.removerParcelamento(l),
+        );
         if (context.mounted) showFinSnack(context, '$n parcelas excluídas');
       } else {
-        await LancamentoService.remover(l);
+        await ListasVivas.retirar(context, [l.chave], () => LancamentoService.remover(l));
         if (context.mounted) showFinSnack(context, 'Parcela excluída');
       }
     } catch (_) {
@@ -115,7 +143,7 @@ class LancamentoAcoes {
   }
 
   /// Folha com Editar / Excluir.
-  static Future<void> menu(BuildContext context, LancamentoModel l) {
+  static Future<void> menu(BuildContext context, LancamentoModel l, {BuildContext? origem}) {
     return showFinSheet<void>(
       context: context,
       builder: (ctx, _) {
@@ -147,22 +175,28 @@ class LancamentoAcoes {
               ],
             ),
             const SizedBox(height: 12),
-            SheetAction(
-              icon: Icons.edit,
-              label: 'Editar lançamento',
-              onTap: () {
-                Navigator.pop(ctx);
-                editar(context, l);
-              },
+            EmSequencia(
+              indice: 0,
+              child: SheetAction(
+                icon: Icons.edit,
+                label: 'Editar lançamento',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  editar(context, l, origem: origem);
+                },
+              ),
             ),
-            SheetAction(
-              icon: Icons.delete_outline,
-              label: 'Excluir lançamento',
-              perigo: true,
-              onTap: () {
-                Navigator.pop(ctx);
-                excluir(context, l);
-              },
+            EmSequencia(
+              indice: 1,
+              child: SheetAction(
+                icon: Icons.delete_outline,
+                label: 'Excluir lançamento',
+                perigo: true,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  excluir(context, l);
+                },
+              ),
             ),
           ],
         );

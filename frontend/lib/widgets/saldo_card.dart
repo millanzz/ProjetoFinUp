@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
+import '../core/movimento.dart';
 import '../models/lancamento_model.dart';
+import 'fin_movimento.dart';
 import 'fin_surface.dart';
 
 /// Card de saldo da Início: saldo do mês, linha do saldo diário e
@@ -83,8 +85,9 @@ class SaldoCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              '${saldo < 0 ? '−' : ''}${Fmt.brl(saldo)}',
+            child: ContaValor(
+              valor: saldo,
+              formato: (v) => '${Fmt.centavos(v) < 0 ? '−' : ''}${Fmt.brl(v)}',
               style: FinType.displayS.copyWith(
                 color: Colors.white,
                 shadows: FinFx.textOnColor(0.35),
@@ -94,7 +97,13 @@ class SaldoCard extends StatelessWidget {
           const SizedBox(height: 10),
           SizedBox(
             height: 64,
-            child: CustomPaint(painter: _SaldoDiarioPainter(pontos)),
+            // A chave muda só quando o saldo muda: aí a linha se desenha de novo.
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(Object.hashAll(pontos)),
+              tween: Tween(begin: 0, end: 1),
+              duration: Movimento.de(context, const Duration(milliseconds: 1100)),
+              builder: (_, t, __) => CustomPaint(painter: _SaldoDiarioPainter(pontos, t)),
+            ),
           ),
           const SizedBox(height: 4),
           Row(
@@ -174,8 +183,9 @@ class _Caixa extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              Fmt.brl(valor),
+            child: ContaValor(
+              valor: valor,
+              formato: Fmt.brl,
               style: FinType.titleM.copyWith(
                 color: Colors.white,
                 fontWeight: FontWeight.w700,
@@ -193,7 +203,10 @@ class _Caixa extends StatelessWidget {
 class _SaldoDiarioPainter extends CustomPainter {
   final List<double> pontos;
 
-  _SaldoDiarioPainter(this.pontos);
+  /// Quanto da linha já foi desenhado (0 a 1).
+  final double t;
+
+  _SaldoDiarioPainter(this.pontos, this.t);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -221,6 +234,9 @@ class _SaldoDiarioPainter extends CustomPainter {
       ..lineTo(0, base)
       ..close();
 
+    final corre = Movimento.corrida.transform((t / 0.82).clamp(0.0, 1.0));
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(-10, -10, (cw + 20) * corre - 10, ch + 10));
     canvas.drawPath(
       area,
       Paint()
@@ -249,18 +265,22 @@ class _SaldoDiarioPainter extends CustomPainter {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
     );
     canvas.drawPath(linha, traco..color = Colors.white);
+    canvas.restore();
 
+    // O ponto final só aparece quando a linha chega até ele.
+    final ponto = Movimento.suave.transform(((t - 0.76) / 0.24).clamp(0.0, 1.0));
+    if (ponto == 0) return;
     final ultimo = xy.last;
     canvas.drawCircle(
       ultimo,
-      8,
+      8 * ponto,
       Paint()
         ..color = Colors.white.withValues(alpha: 0.7)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
-    canvas.drawCircle(ultimo, 5, Paint()..color = Colors.white);
+    canvas.drawCircle(ultimo, 5 * ponto, Paint()..color = Colors.white);
   }
 
   @override
-  bool shouldRepaint(_SaldoDiarioPainter old) => old.pontos != pontos;
+  bool shouldRepaint(_SaldoDiarioPainter old) => old.pontos != pontos || old.t != t;
 }

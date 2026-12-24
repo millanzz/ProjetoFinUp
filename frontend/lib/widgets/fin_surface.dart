@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/app_theme.dart';
 import '../core/categorias.dart';
+import '../core/movimento.dart';
 import '../core/neu.dart';
+import 'fin_movimento.dart';
 
 enum _Kind { convex, pressed, colored }
 
@@ -26,6 +30,13 @@ class FinSurface extends StatefulWidget {
   final Alignment? alignment;
   final Color? border;
 
+  /// Escala da peça no fundo do toque. Cards grandes usam um valor mais
+  /// perto de 1, senão a borda anda demais.
+  final double afunda;
+
+  /// Ponto tocado, para efeitos que nascem do dedo.
+  final ValueChanged<Offset>? onTapDown;
+
   const FinSurface.convex({
     super.key,
     this.depth = 8,
@@ -37,6 +48,8 @@ class FinSurface extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.alignment,
+    this.afunda = 0.91,
+    this.onTapDown,
   })  : _kind = _Kind.convex,
         tone = FinTone.primary,
         border = null;
@@ -53,7 +66,9 @@ class FinSurface extends StatefulWidget {
     this.onLongPress,
     this.alignment,
     this.border,
+    this.onTapDown,
   })  : _kind = _Kind.pressed,
+        afunda = 1,
         tone = FinTone.primary;
 
   const FinSurface.colored({
@@ -68,6 +83,8 @@ class FinSurface extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.alignment,
+    this.afunda = 0.91,
+    this.onTapDown,
   })  : _kind = _Kind.colored,
         border = null;
 
@@ -75,9 +92,8 @@ class FinSurface extends StatefulWidget {
   State<FinSurface> createState() => _FinSurfaceState();
 }
 
-class _FinSurfaceState extends State<FinSurface> {
-  bool _down = false;
-
+class _FinSurfaceState extends State<FinSurface>
+    with SingleTickerProviderStateMixin, Pressionavel {
   bool get _interactive => widget.onTap != null || widget.onLongPress != null;
 
   @override
@@ -85,6 +101,7 @@ class _FinSurfaceState extends State<FinSurface> {
     final c = context.fin;
     final w = widget;
     final r = w.borderRadius;
+    final fundo = pressao.clamp(0.0, 1.0);
 
     late final Gradient base;
     late final List<BoxShadow> shadows;
@@ -96,19 +113,19 @@ class _FinSurfaceState extends State<FinSurface> {
     switch (w._kind) {
       case _Kind.convex:
         base = FinFx.diag(c.gConvex);
-        gloss = FinFx.gloss(c.isDark ? 0.06 : 0.7, 0.42);
-        noise = c.isDark ? 0.25 : 0.35;
+        gloss = FinFx.gloss(c.entre(0.7, 0.06), 0.42);
+        noise = c.entre(0.35, 0.25);
         bevel = FinFx.bevel(c);
-        shadows = FinFx.raised(c, _down ? w.depth * 0.35 : w.depth);
+        shadows = FinFx.raised(c, w.depth * (1 - 0.65 * fundo));
       case _Kind.pressed:
         base = FinFx.diag(c.gConcave);
-        noise = c.isDark ? 0.2 : 0.3;
+        noise = c.entre(0.3, 0.2);
         inner = FinFx.inset(c, w.depth);
-        shadows = c.isDark
+        shadows = c.escuro == 1
             ? const []
             : [
                 BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.85),
+                  color: Colors.white.withValues(alpha: c.entre(0.85, 0)),
                   offset: const Offset(0, 1.5),
                   blurRadius: 2,
                 ),
@@ -121,7 +138,7 @@ class _FinSurfaceState extends State<FinSurface> {
         shadows = FinFx.glow(
           c,
           FinColors.glowOf(w.tone),
-          _down ? w.depth * 0.4 : w.depth,
+          w.depth * (1 - 0.6 * fundo),
         );
     }
 
@@ -133,8 +150,7 @@ class _FinSurfaceState extends State<FinSurface> {
       content = Align(alignment: w.alignment!, child: content);
     }
 
-    Widget box = AnimatedContainer(
-      duration: const Duration(milliseconds: 140),
+    final box = Container(
       width: w.width,
       height: w.height,
       decoration: BoxDecoration(
@@ -190,9 +206,12 @@ class _FinSurfaceState extends State<FinSurface> {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _down = true),
-      onTapCancel: () => setState(() => _down = false),
-      onTapUp: (_) => setState(() => _down = false),
+      onTapDown: (d) {
+        pressionar();
+        w.onTapDown?.call(d.localPosition);
+      },
+      onTapCancel: soltar,
+      onTapUp: (_) => soltar(),
       onTap: w.onTap == null
           ? null
           : () {
@@ -202,15 +221,11 @@ class _FinSurfaceState extends State<FinSurface> {
       onLongPress: w.onLongPress == null
           ? null
           : () {
-              setState(() => _down = false);
+              soltar();
               HapticFeedback.mediumImpact();
               w.onLongPress!();
             },
-      child: AnimatedScale(
-        scale: _down && w._kind != _Kind.pressed ? 0.98 : 1,
-        duration: const Duration(milliseconds: 120),
-        child: box,
-      ),
+      child: Transform.scale(scale: escala(context, w.afunda), child: box),
     );
   }
 }
@@ -351,7 +366,7 @@ class Emblem extends StatelessWidget {
         gradient: FinFx.diag([estilo.claro, estilo.escuro]),
         boxShadow: [
           BoxShadow(
-            color: estilo.escuro.withValues(alpha: c.isDark ? 0.45 : 0.4),
+            color: estilo.escuro.withValues(alpha: c.entre(0.4, 0.45)),
             offset: Offset(0, s * 0.12),
             blurRadius: s * 0.3,
             spreadRadius: -s * 0.05,
@@ -432,6 +447,8 @@ class FinProgress extends StatelessWidget {
     this.height = 12,
   });
 
+  FinTone get _base => tone == FinTone.green ? FinTone.primary : tone;
+
   @override
   Widget build(BuildContext context) {
     final c = context.fin;
@@ -447,27 +464,40 @@ class FinProgress extends StatelessWidget {
           final w = box.maxWidth;
           return Align(
             alignment: Alignment.centerLeft,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: frac),
-              duration: const Duration(milliseconds: 600),
-              curve: Curves.easeOutCubic,
-              builder: (context, f, _) => Container(
-                width: frac <= 0 ? 0 : (w * f).clamp(h, w),
-                height: h,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(h / 2),
-                  gradient: FinFx.diag(c.tone(tone)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: FinColors.glowOf(tone).withValues(alpha: 0.35),
-                      offset: const Offset(0, 1),
-                      blurRadius: 3,
-                    ),
-                  ],
-                ),
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(h / 2),
-                  gradient: FinFx.gloss(0.4, 0.55),
+            // Enche a partir do valor anterior; ao concluir, a cor vira verde.
+            child: Ligado(
+              ligado: tone == FinTone.green,
+              duracao: const Duration(milliseconds: 420),
+              builder: (context, verde, _) => TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: frac),
+                duration: Movimento.de(context, Movimento.barra),
+                curve: Movimento.suave,
+                builder: (context, f, _) => Container(
+                  width: f <= 0 ? 0 : (w * f).clamp(math.min(h, w), w),
+                  height: h,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(h / 2),
+                    gradient: FinFx.diag([
+                      for (var i = 0; i < 3; i++)
+                        Color.lerp(c.tone(_base)[i], c.gGreen[i], verde)!,
+                    ]),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color.lerp(
+                          FinColors.glowOf(_base),
+                          FinColors.glowOf(FinTone.green),
+                          verde,
+                        )!
+                            .withValues(alpha: 0.35),
+                        offset: const Offset(0, 1),
+                        blurRadius: 3,
+                      ),
+                    ],
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(h / 2),
+                    gradient: FinFx.gloss(0.4, 0.55),
+                  ),
                 ),
               ),
             ),
@@ -506,21 +536,22 @@ class FinBackground extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
-                      colors: c.isDark
-                          ? [
-                              const Color(0xff4A6FD6).withValues(alpha: 0.22),
-                              const Color(0xff4A6FD6).withValues(alpha: 0),
-                            ]
-                          : [
-                              Colors.white.withValues(alpha: 0.85),
-                              Colors.white.withValues(alpha: 0),
-                            ],
+                      colors: [
+                        c.corEntre(
+                          Colors.white.withValues(alpha: 0.85),
+                          const Color(0xff4A6FD6).withValues(alpha: 0.22),
+                        ),
+                        c.corEntre(
+                          Colors.white.withValues(alpha: 0),
+                          const Color(0xff4A6FD6).withValues(alpha: 0),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ),
-            Positioned.fill(child: NeuTexture(opacity: c.isDark ? 0.25 : 0.4)),
+            Positioned.fill(child: NeuTexture(opacity: c.entre(0.4, 0.25))),
             Positioned.fill(child: child),
           ],
         ),
@@ -554,5 +585,31 @@ class FinScaffold extends StatelessWidget {
         child: SafeArea(bottom: safeBottom, child: body),
       ),
     );
+  }
+}
+
+/// Imagem com versão clara e escura; na troca de tema uma vira a outra.
+class ImagemDoTema extends StatelessWidget {
+  final String claro;
+  final String escuro;
+  final double width;
+  final double height;
+
+  const ImagemDoTema({
+    super.key,
+    required this.claro,
+    required this.escuro,
+    required this.width,
+    required this.height,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.fin.escuro;
+    Widget img(String nome, double opacidade) => Opacity(
+          opacity: opacidade,
+          child: Image.asset(nome, width: width, height: height, fit: BoxFit.contain),
+        );
+    return Stack(children: [if (t < 1) img(claro, 1 - t), if (t > 0) img(escuro, t)]);
   }
 }
