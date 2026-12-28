@@ -10,16 +10,21 @@ import '../core/transicoes.dart';
 import '../models/lancamento_model.dart';
 import '../models/meta_model.dart';
 import '../services/auth_service.dart';
+import '../services/cartao_service.dart';
 import '../services/lancamento_service.dart';
 import '../services/meta_service.dart';
+import '../services/previsao.dart';
 import '../widgets/aviso_falha.dart';
 import '../widgets/carpa.dart';
+import '../widgets/cartao_resumo.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_layout.dart';
 import '../widgets/fin_surface.dart';
 import '../widgets/lancamento_acoes.dart';
 import '../widgets/meta_card.dart';
+import '../widgets/proximos_meses.dart';
 import '../widgets/saldo_card.dart';
+import 'fatura_screen.dart';
 import 'main_navigation_screen.dart';
 import 'perfil_screen.dart';
 
@@ -43,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _agendarViradaDaSaudacao();
     MetaService.carregar().catchError((_) => <MetaModel>[]);
+    CartaoService.carregar().catchError((_) {});
   }
 
   @override
@@ -100,6 +106,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       () => Future.wait([
         LancamentoService.carregar(force: true),
         MetaService.carregar(),
+        CartaoService.carregar(),
       ]),
       temDados: () => LancamentoService.carregado,
     );
@@ -123,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return ListCard(
       rows: [
         for (final l in abertos)
-          LancRow(
+          if (l.isFatura) _linhaFatura(l, chave(l)) else LancRow(
             lancamento: l,
             onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
             onLongPress: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
@@ -134,12 +141,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// A fatura inteira numa linha: tocar abre as compras.
+  Widget _linhaFatura(LancamentoModel l, String chave) {
+    final cartao = CartaoService.porId(l.cartaoId);
+    final mes = DateTime(l.data.year, l.data.month);
+    final fatura = cartao == null ? null : Fatura(cartao, mes, l.comprasDaFatura!);
+    return LancRow(
+      lancamento: l,
+      onTap: (_) => LancamentoAcoes.verFatura(context, l),
+      onPagar: fatura == null || fatura.aPagar == 0
+          ? null
+          : () => LancamentoAcoes.pagarFatura(context, fatura, linha: chave),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([
         LancamentoService.revisao,
         LancamentoService.falha,
+        CartaoService.revisao,
         MetaService.revisao,
         MetaService.falha,
         AuthService.usuarioRevisao,
@@ -160,7 +182,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final despesas = doMes.where((l) => !l.isReceita).toList();
     final receitas = doMes.where((l) => l.isReceita).toList();
 
-    final abertos = LancamentoService.emAberto;
+    final previsao = Previsao.atual();
+    final abertos = LancamentoModel.juntarFaturas(LancamentoService.emAberto);
     final metas = MetaService.metas;
     final metaDestaque = metas.isEmpty
         ? null
@@ -224,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 18),
                   if (carregado)
-                    SaldoCard(mes: mes, lancamentosDoMes: doMes)
+                    SaldoCard(previsao: previsao, hoje: Relogio.hoje)
                   else if (falha != null)
                     AvisoFalha(falha: falha, tentarDeNovo: _recarregar)
                   else
@@ -277,6 +300,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     _listaAbertos(
                       _todosAbertos ? abertos : abertos.take(_abertosVisiveis).toList(),
                     ),
+                  ],
+                  if (carregado && CartaoService.ativos.isNotEmpty) ...[
+                    const SizedBox(height: 26),
+                    SectionHead(
+                      title: 'Cartões',
+                      action: 'Ver todos',
+                      onAction: () => Navigator.pushNamed(context, AppRoutes.cartoes),
+                    ),
+                    const SizedBox(height: 10),
+                    CartoesDaInicio(
+                      aoAbrir: (x) => FaturaScreen.abrir(context, x, faturaEmDestaque(x).mes),
+                    ),
+                  ],
+                  if (carregado && previsao.proximos.any((m) => m.itens.isNotEmpty)) ...[
+                    const SizedBox(height: 26),
+                    ProximosMeses(meses: previsao.proximos),
                   ],
                   if (carregado) ...[
                     const SizedBox(height: 26),

@@ -101,7 +101,7 @@ void main() {
     sw = Stopwatch()..start();
     await t.pumpWidget(comTela(const FinanceiroApp(logado: true)));
     r['abrir_inicio_primeiro_quadro_ms'] = _ms(sw);
-    await esperar(t, find.textContaining('Saldo de'));
+    await esperar(t, find.text('Fim do mês'));
     r['abrir_inicio_ate_saldo_ms'] = _ms(sw);
     salvar();
 

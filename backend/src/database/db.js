@@ -127,6 +127,10 @@ db.serialize(() => {
     // vencimento. Quem já existia antes da coluna: até hoje, pago; depois, em aberto.
     db.run(`ALTER TABLE ${tabela} ADD COLUMN pago INTEGER`, () => {});
     db.run(`UPDATE ${tabela} SET pago = (date <= ?) WHERE pago IS NULL`, [hoje()]);
+    // Parcela antecipada: `date` e `amount` passam a ser o dia e o valor pagos, e
+    // aqui ficam o vencimento e o valor originais, para poder desfazer.
+    db.run(`ALTER TABLE ${tabela} ADD COLUMN antecipada_de DATE`, () => {});
+    db.run(`ALTER TABLE ${tabela} ADD COLUMN antecipada_valor REAL`, () => {});
   }
 
   // Metas e aportes também não se repetem quando o app reenvia (chave_envio).
@@ -157,6 +161,74 @@ db.serialize(() => {
       WHERE id = NEW.goal_id;
     END;
   `);
+
+  // Contas e receitas que se repetem: aqui fica o modelo, e cada repetição é um
+  // lançamento comum, ligado por recorrencia_id (ver utils/recorrencias.js).
+  // A repetição nº N cai em `inicio` + (N − ordem_inicio) semanas, meses ou anos.
+  // proxima_ordem e proxima_data são da primeira que ainda não foi criada.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS recorrencias (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      tipo TEXT NOT NULL CHECK(tipo IN ('income', 'expense')),
+      amount REAL NOT NULL,
+      description TEXT,
+      category_id INTEGER,
+      frequencia TEXT NOT NULL CHECK(frequencia IN ('semana', 'mes', 'ano')),
+      inicio DATE NOT NULL,
+      ordem_inicio INTEGER NOT NULL DEFAULT 0,
+      proxima_ordem INTEGER NOT NULL DEFAULT 0,
+      proxima_data DATE NOT NULL,
+      pago_ate TEXT NOT NULL DEFAULT '',
+      pausada INTEGER NOT NULL DEFAULT 0,
+      encerrada INTEGER NOT NULL DEFAULT 0,
+      chave_envio TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE SET NULL,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+  `);
+  db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_recorrencias_envio
+          ON recorrencias(user_id, tipo, chave_envio) WHERE chave_envio IS NOT NULL`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_recorrencias_pendentes
+          ON recorrencias(user_id, proxima_data) WHERE pausada = 0 AND encerrada = 0`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_recorrencias_categoria ON recorrencias(category_id)`);
+  for (const tabela of ['incomes', 'expenses']) {
+    db.run(`ALTER TABLE ${tabela} ADD COLUMN recorrencia_id INTEGER`, () => {});
+    db.run(`ALTER TABLE ${tabela} ADD COLUMN recorrencia_ordem INTEGER`, () => {});
+    // Cada repetição existe uma vez só, mesmo com duas consultas ao mesmo tempo.
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_${tabela}_recorrencia
+            ON ${tabela}(recorrencia_id, recorrencia_ordem) WHERE recorrencia_id IS NOT NULL`);
+  }
+
+  // Cartões: só nome, dias e limite. O número do cartão nunca é pedido nem guardado.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS cartoes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      nome TEXT NOT NULL,
+      fechamento INTEGER NOT NULL,
+      vencimento INTEGER NOT NULL,
+      limite REAL,
+      arquivado INTEGER NOT NULL DEFAULT 0,
+      chave_envio TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+  `);
+  db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cartoes_envio ON cartoes(user_id, chave_envio)`);
+  // Compra no cartão: `date` é o vencimento da fatura e `compra_em`, o dia da
+  // compra (ver utils/cartoes.js). Só despesas usam, mas as duas tabelas têm as
+  // mesmas colunas para o extrato poder uni-las.
+  for (const tabela of ['incomes', 'expenses']) {
+    db.run(`ALTER TABLE ${tabela} ADD COLUMN cartao_id INTEGER REFERENCES cartoes(id)`, () => {});
+    db.run(`ALTER TABLE ${tabela} ADD COLUMN compra_em DATE`, () => {});
+    db.run(`CREATE INDEX IF NOT EXISTS idx_${tabela}_cartao ON ${tabela}(cartao_id, date)
+            WHERE cartao_id IS NOT NULL`);
+  }
+  db.run(`ALTER TABLE recorrencias ADD COLUMN cartao_id INTEGER REFERENCES cartoes(id)`, () => {});
+  db.run(`CREATE INDEX IF NOT EXISTS idx_recorrencias_cartao ON recorrencias(cartao_id)
+          WHERE cartao_id IS NOT NULL`);
 
   // Metas antigas guardavam emoji no ícone; o app novo usa nomes
   // ('flag', 'flight'…). Converte uma vez os emojis conhecidos.

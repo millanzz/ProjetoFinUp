@@ -31,8 +31,9 @@ flutter run
 ## Funcionalidades
 
 - Cadastro e login com JWT (sessão persistente no app)
-- Dashboard com saldo, entradas/saídas e gráficos
-- Receitas e despesas com categoria, data e parcelamento
+- Início com o saldo de hoje, o previsto para o fim do mês e para os próximos meses, contas em aberto e gráficos
+- Receitas e despesas com categoria, data, parcelamento (com antecipação) e repetição (semanal, mensal ou anual)
+- Cartões de crédito com fechamento, vencimento e limite: cada compra ou parcela cai na fatura certa
 - Histórico com filtro por período
 - Metas financeiras com aportes e ícones
 - Perfil com edição de dados e troca de senha

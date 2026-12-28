@@ -11,6 +11,7 @@ import 'package:FinUp/models/lancamento_model.dart';
 import 'package:FinUp/services/api_client.dart';
 import 'package:FinUp/services/auth_service.dart';
 import 'package:FinUp/services/lancamento_service.dart';
+import 'package:FinUp/widgets/saldo_card.dart';
 import '../02-funcionais/app/suporte.dart';
 
 final _agora = DateTime.now();
@@ -38,6 +39,9 @@ Future<void> _aba(WidgetTester t, String nome) async {
   await t.tap(find.text(nome).last, warnIfMissed: false);
   await assentar(t, 1200);
 }
+
+Finder _noCard(String texto) =>
+    find.descendant(of: find.byType(SaldoCard), matching: find.text(texto));
 
 Future<List<Map>> _noServidor([String filtro = '']) async =>
     ((await ApiClient.get('/lancamentos?$filtro') as Map)['itens'] as List).cast<Map>();
@@ -73,7 +77,7 @@ void main() {
     await esperar(t, find.text('Em aberto'));
     await assentar(t, 1200);
     expect(find.text('Vence hoje'), findsOneWidget);
-    expect(find.text('Inclui R\$ 80,00 a pagar'), findsOneWidget);
+    expect(_noCard('R\$ 80,00'), findsOneWidget, reason: 'A pagar, no card');
     expect((await _noServidor()).single['pago'], 0);
   });
 
@@ -88,9 +92,10 @@ void main() {
     expect(LancamentoService.emAberto, hasLength(3), reason: 'nem o pago nem o do mês que vem');
 
     await _abrirApp(t);
-    expect(find.text('Inclui R\$ 100,00 a pagar e R\$ 50,00 a receber'), findsOneWidget);
+    expect(_noCard('R\$ 1.000,00'), findsOneWidget, reason: 'A pagar: 900 atrasados + 100');
+    expect(_noCard('R\$ 50,00'), findsOneWidget, reason: 'A receber');
     expect(find.text('Atrasada'), findsOneWidget);
-    expect(find.text('A receber'), findsOneWidget);
+    expect(find.text('A receber'), findsNWidgets(2), reason: 'no card e na lista');
     await t.ensureVisible(find.text('Recebi'));
     await _capturar(t, 'UI-SIT-02a-inicio');
 
@@ -106,7 +111,7 @@ void main() {
     await tocar(t, find.text('Recebi'));
     await esperar(t, find.text('Marcada como recebida'));
     await assentar(t, 800);
-    expect(find.text('Inclui R\$ 100,00 a pagar'), findsOneWidget);
+    expect(_noCard('R\$ 20,00'), findsOneWidget, reason: 'saldo de hoje: recebeu 50, pagou 30');
   });
 
   testWidgets('UI-SIT-03 parcelada: a 1ª sai paga e as próximas em aberto; Despesas marca pela lista e pelo menu', (t) async {

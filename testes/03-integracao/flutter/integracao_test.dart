@@ -419,7 +419,11 @@ void main() {
       expect(r['error'], contains('FOREIGN KEY constraint failed'));
       expect(await srv.sql('SELECT id FROM categories WHERE id = ?', [usada]), hasLength(1));
       final fks = await srv.sql("SELECT \"table\", \"on_delete\" FROM pragma_foreign_key_list('expenses') ORDER BY \"table\"");
-      expect(fks, [{'table': 'categories', 'on_delete': 'RESTRICT'}, {'table': 'users', 'on_delete': 'CASCADE'}]);
+      expect(fks, [
+        {'table': 'cartoes', 'on_delete': 'NO ACTION'}, // cartão com compras é arquivado, não apagado
+        {'table': 'categories', 'on_delete': 'RESTRICT'},
+        {'table': 'users', 'on_delete': 'CASCADE'},
+      ]);
     });
 
     caso('CT-INT-23', 'API reiniciada: os dados continuam no arquivo SQLite e a sessão do app continua válida', () async {

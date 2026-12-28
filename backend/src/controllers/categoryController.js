@@ -68,13 +68,22 @@ exports.remove = async (req, res) => {
     const uso = await dbAsync.get(
       `SELECT
          (SELECT COUNT(*) FROM incomes  WHERE category_id = ? AND user_id = ?) +
-         (SELECT COUNT(*) FROM expenses WHERE category_id = ? AND user_id = ?) AS total`,
-      [id, req.userId, id, req.userId]
+         (SELECT COUNT(*) FROM expenses WHERE category_id = ? AND user_id = ?) AS total,
+         (SELECT COUNT(*) FROM recorrencias
+          WHERE category_id = ? AND user_id = ? AND encerrada = 0) AS repeticoes`,
+      [id, req.userId, id, req.userId, id, req.userId]
     );
     if (uso.total > 0) {
       throw new HttpError(
         409,
         `Categoria em uso por ${uso.total} lançamento(s). Mova ou exclua esses lançamentos antes.`
+      );
+    }
+
+    if (uso.repeticoes > 0) {
+      throw new HttpError(
+        409,
+        `Categoria em uso por ${uso.repeticoes} conta(s) ou receita(s) que se repetem. Encerre-as antes.`
       );
     }
 

@@ -19,15 +19,24 @@ function situacao(query) {
   throw new HttpError(400, 'situacao deve ser aberto ou pago');
 }
 
+/** Filtro de ?cartao=ID: só as compras daquele cartão (com ?month=, uma fatura). */
+function cartao(query) {
+  if (query.cartao === undefined) return { sql: '', params: [] };
+  if (!/^\d+$/.test(query.cartao)) throw new HttpError(400, 'cartao deve ser o número do cartão');
+  return { sql: ' AND t.cartao_id = ?', params: [Number(query.cartao)] };
+}
+
 /**
  * GET /lancamentos — extrato paginado de receitas E despesas juntas.
  *
  * Query: ?tipo=receita|despesa, ?month=AAAA-MM, ?from= e ?to= (AAAA-MM-DD),
- *        ?situacao=aberto|pago, ?limit= (0 a 1000, padrão 500; 0 = só os totais) e ?offset=.
+ *        ?situacao=aberto|pago, ?cartao=ID, ?limit= (0 a 1000, padrão 500; 0 = só os totais) e ?offset=.
  *
  * Resposta:
  *   itens           a página pedida, do mais recente para o mais antigo,
- *                   cada um com `tipo` ("receita" ou "despesa")
+ *                   cada um com `tipo` ("receita" ou "despesa") e `repete`
+ *                   ("semana", "mes", "ano" ou null). Na compra no cartão, `date` é
+ *                   o vencimento da fatura e `compra_em`, o dia da compra
  *   total           quantos lançamentos o filtro tem ao todo
  *   proximo_offset  offset da próxima página, ou null se esta é a última
  *   receitas, despesas, saldo   somas de TODO o filtro (não só da página),
@@ -42,7 +51,9 @@ exports.list = async (req, res) => {
   try {
     const ts = tipos(req.query);
     const filtro = periodo(req.query, 't.date');
-    filtro.sql += situacao(req.query);
+    const doCartao = cartao(req.query);
+    filtro.sql += situacao(req.query) + doCartao.sql;
+    filtro.params.push(...doCartao.params);
     const { limit, offset } = pagina(req.query);
     const base = [req.userId, ...filtro.params];
 
@@ -62,8 +73,11 @@ exports.list = async (req, res) => {
     // índice; a união só ordena essas e corta a página.
     const itens = limit === 0 ? Promise.resolve([]) : dbAsync.all(
       `SELECT * FROM (${ts.map((tipo) => `SELECT * FROM (
-          SELECT t.*, c.name AS category_name, '${tipo}' AS tipo
+          SELECT t.*, c.name AS category_name, r.frequencia AS repete,
+                 k.nome AS cartao_nome, '${tipo}' AS tipo
           FROM ${TABELAS.get(tipo)} t LEFT JOIN categories c ON c.id = t.category_id
+          LEFT JOIN recorrencias r ON r.id = t.recorrencia_id AND r.encerrada = 0
+          LEFT JOIN cartoes k ON k.id = t.cartao_id
           WHERE t.user_id = ?${filtro.sql}
           ORDER BY t.date DESC, t.id DESC LIMIT ?)`).join(' UNION ALL ')})
        ORDER BY date DESC, tipo DESC, id DESC

@@ -272,6 +272,9 @@ class LancRow extends StatelessWidget {
   final LancamentoModel lancamento;
   final String? subtitulo;
 
+  /// Dentro da fatura: não repete o nome do cartão em cada compra.
+  final bool naFatura;
+
   /// Recebe o contexto da linha: a tela de edição nasce dela.
   final void Function(BuildContext linha)? onTap;
   final void Function(BuildContext linha)? onLongPress;
@@ -283,6 +286,7 @@ class LancRow extends StatelessWidget {
     super.key,
     required this.lancamento,
     this.subtitulo,
+    this.naFatura = false,
     this.onTap,
     this.onLongPress,
     this.onPagar,
@@ -295,13 +299,24 @@ class LancRow extends StatelessWidget {
     // "Parcela 3/12" para parcelas; "Parcelado" para registros antigos
     // que só tinham a marcação, sem as parcelas geradas.
     // Com data na linha, usa a forma curta "1/10" para caber.
+    // "Mensal" para o que se repete.
     final parcela = l.isParcela
-        ? (subtitulo == null ? '${l.parcelaNumero}/${l.parcelaTotal}' : l.rotuloParcela)
-        : (l.parcelado ? 'Parcelado' : null);
-    final base = subtitulo ?? '${l.categoria ?? 'Sem categoria'} · ${Fmt.dataCurta(l.data)}';
-    final sub = parcela == null ? base : '$base · $parcela';
+        ? (subtitulo == null || l.noCartao ? '${l.parcelaNumero}/${l.parcelaTotal}' : l.rotuloParcela)
+        : (l.repete?.curto ?? (l.parcelado ? 'Parcelado' : null));
+    // No cartão, a data que a pessoa reconhece é a da compra.
+    final base = l.isFatura
+        ? '${l.comprasDaFatura!.length} ${l.comprasDaFatura!.length == 1 ? 'compra' : 'compras'}'
+            ' · ${Fmt.dataCurta(l.data)}'
+        : l.noCartao
+            ? '${l.categoria ?? 'Sem categoria'} · ${Fmt.dataCurta(l.compraEm!)}'
+            : subtitulo ?? '${l.categoria ?? 'Sem categoria'} · ${Fmt.dataCurta(l.data)}';
+    final sub = [
+      base,
+      if (parcela != null) parcela,
+      if (l.noCartao && l.pago && !naFatura) l.cartaoNome,
+    ].join(' · ');
 
-    final situacao = l.rotuloSituacao;
+    final situacao = naFatura ? (l.jaComprada ? null : 'Ainda vai ser cobrada') : l.rotuloSituacao;
 
     final linha = Row(
           children: [
@@ -345,7 +360,7 @@ class LancRow extends StatelessWidget {
       onTap: onTap == null ? null : () => onTap!(context),
       onLongPress: onLongPress == null ? null : () => onLongPress!(context),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, situacao == null ? 12 : 4),
+        padding: EdgeInsets.fromLTRB(16, 12, 16, situacao == null || onPagar == null ? 12 : 4),
         child: situacao == null
             ? linha
             : Column(

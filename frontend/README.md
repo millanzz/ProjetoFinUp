@@ -6,8 +6,11 @@ UI skeuomórfica azul/branco, integrada ao back-end Node.js/Express + SQLite.
 ## Funcionalidades
 
 - Login e cadastro com autenticação JWT (sessão persistente)
-- Dashboard com saldo, resumo de entradas/saídas e gráficos (pizza e barras)
+- Início com o saldo de hoje, o previsto para o fim do mês e para os próximos meses, contas em aberto e gráficos
 - Registro de receitas e despesas com categoria, data e parcelamento
+- Edição de uma parcela, das próximas ou de todas, e antecipação com desconto
+- Contas e receitas que se repetem por semana, mês ou ano, com pausa e encerramento (Perfil)
+- Cartões de crédito: fatura de cada compra ou parcela, limite usado e pagamento da fatura inteira (Perfil e Início)
 - Exclusão de lançamentos (segurar o item na lista)
 - Histórico com filtros por período (este mês, 3 meses, 6 meses, tudo)
 - Metas financeiras: criação com ícone, aportes e exclusão

@@ -23,6 +23,9 @@ class Fmt {
     return 'R\$ $inteiro,${partes[1]}';
   }
 
+  /// R$ 1.234,56 ou −R$ 1.234,56 (zero nunca leva sinal).
+  static String comSinal(double v) => '${centavos(v) < 0 ? '−' : ''}${brl(v)}';
+
   /// Arredonda para centavos (2 casas). Somas em ponto flutuante deixam
   /// resíduos como 0,30000000000000004; isto os elimina (DEF-01/02).
   static double centavos(double v) {
@@ -60,11 +63,23 @@ class Fmt {
       '${d.day.toString().padLeft(2, '0')}/'
       '${d.month.toString().padLeft(2, '0')}/${d.year}';
 
+  /// "Outubro"
+  static String nomeMes(DateTime d) {
+    final m = meses[d.month - 1];
+    return '${m[0].toUpperCase()}${m.substring(1)}';
+  }
+
   /// "Out 2026"
   static String mesAno(DateTime d) {
     final m = mesesCurtos[d.month - 1];
     return '${m[0].toUpperCase()}${m.substring(1)} ${d.year}';
   }
+
+  /// "Toda segunda-feira" ou "Todo sábado".
+  static String todaSemana(DateTime d) => const [
+        'Toda segunda-feira', 'Toda terça-feira', 'Toda quarta-feira', 'Toda quinta-feira',
+        'Toda sexta-feira', 'Todo sábado', 'Todo domingo',
+      ][d.weekday - 1];
 
   /// "Sáb., 25 de outubro" (com o ano quando não é o ano atual).
   static String diaPorExtenso(DateTime d) {

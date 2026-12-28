@@ -147,7 +147,7 @@ class LembreteService {
         final plano = saiu
             ? const <Lembrete>[]
             : planejar(
-                LancamentoService.getDespesas(),
+                LancamentoModel.juntarFaturas(LancamentoService.getDespesas()),
                 antecedencia: c.antecedencia,
                 hora: c.hora,
                 agora: Relogio.agora(),
@@ -163,7 +163,7 @@ class LembreteService {
     }
   }
 
-  /// Avisos futuros das [contas] em aberto, do mais próximo ao mais distante.
+  /// Avisos futuros das [contas] em aberto (cada fatura de cartão é uma conta só), do mais próximo ao mais distante.
   static List<Lembrete> planejar(
     Iterable<LancamentoModel> contas, {
     required int antecedencia,

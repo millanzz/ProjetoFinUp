@@ -233,7 +233,8 @@ Future<T?> showFinSheet<T>({
             ),
             foregroundDecoration: BoxDecoration(
               borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-              gradient: FinFx.gloss(c.entre(0.8, 0.05), 0.2),
+              // Só na borda: mais alto, o brilho apagaria o título no tema claro.
+              gradient: FinFx.gloss(c.entre(0.8, 0.05), 0.05),
             ),
             child: SafeArea(
               top: false,

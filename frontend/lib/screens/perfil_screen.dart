@@ -433,6 +433,26 @@ class _PerfilScreenState extends State<PerfilScreen> {
                       ],
                     ),
                     const SizedBox(height: 22),
+                    _titulo(c, 'Lançamentos'),
+                    ListCard(
+                      inset: 68,
+                      rows: [
+                        _Opcao(
+                          estilo: Categorias.estilo('Cartão'),
+                          titulo: 'Cartões',
+                          subtitulo: 'Faturas, dias e limite',
+                          onTap: () => Navigator.pushNamed(context, AppRoutes.cartoes),
+                        ),
+                        _Opcao(
+                          estilo: const EmblemaStyle(
+                              Icons.event_repeat, Color(0xff7FE0B8), Color(0xff1F9A6C)),
+                          titulo: 'Contas que se repetem',
+                          subtitulo: 'Ver, pausar ou encerrar',
+                          onTap: () => Navigator.pushNamed(context, AppRoutes.repeticoes),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
                     if (LembreteService.suportado) ..._lembretes(c),
                     _titulo(c, 'Aparência'),
                     ListCard(

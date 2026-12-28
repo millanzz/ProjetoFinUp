@@ -245,6 +245,19 @@ void main() {
     expect(LancamentoService.emAberto, hasLength(1));
   });
 
+  testWidgets('UI-CONF-13 gravou, mas os totais não vieram: o saldo muda na hora e se acerta na próxima aba', (t) async {
+    await LancamentoService.adicionar(_despesa('Luz', 120, DateTime.now()));
+    rede = Rede.soGrava;
+    await LancamentoService.adicionar(_despesa('Gás', 30, DateTime.now()));
+    expect(LancamentoService.saldoHoje, -150);
+    final antes = LancamentoService.totalDespesas;
+    expect(antes, 120, reason: 'o total geral ainda não veio');
+    rede = Rede.normal;
+    await LancamentoService.carregarSeDesatualizado();
+    expect(LancamentoService.totalDespesas, 150);
+    expect(LancamentoService.saldoHoje, -150);
+  });
+
   testWidgets('UI-CONF-09 meta: criar de novo após resposta perdida não duplica', (t) async {
     await _abrirApp(t);
     await _aba(t, 'Metas');

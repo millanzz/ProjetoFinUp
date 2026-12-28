@@ -705,12 +705,16 @@ class _FinChipState extends State<FinChip> {
                             child: VistoDesenhado(t: (t - 0.3) / 0.7, size: 16),
                           ),
                         ),
-                        Text(
-                          widget.label,
-                          style: FinType.labelL.copyWith(
-                            color: Color.lerp(c.textVar, Colors.white, t),
-                            fontWeight: t >= 0.5 ? FontWeight.w700 : FontWeight.w500,
-                            shadows: t >= 0.5 ? FinFx.textOnColor(0.2) : null,
+                        Flexible(
+                          child: Text(
+                            widget.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: FinType.labelL.copyWith(
+                              color: Color.lerp(c.textVar, Colors.white, t),
+                              fontWeight: t >= 0.5 ? FontWeight.w700 : FontWeight.w500,
+                              shadows: t >= 0.5 ? FinFx.textOnColor(0.2) : null,
+                            ),
                           ),
                         ),
                       ],

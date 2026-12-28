@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
+import '../services/cartao_service.dart';
 import '../services/lancamento_service.dart';
 import '../services/lembrete_service.dart';
 import '../services/meta_service.dart';
@@ -72,6 +73,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> with Widget
     LancamentoService.carregarSeDesatualizado().catchError((_) {});
     // A permissão de notificação pode ter mudado nas configurações.
     LembreteService.sincronizar();
+    if (!CartaoService.carregado) CartaoService.carregar().catchError((_) {});
     if (!MetaService.carregado) MetaService.carregar().then<void>((_) {}, onError: (_) {});
   }
 
