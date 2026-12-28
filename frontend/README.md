@@ -13,6 +13,7 @@ UI skeuomórfica azul/branco, integrada ao back-end Node.js/Express + SQLite.
 - Cartões de crédito: fatura de cada compra ou parcela, limite usado e pagamento da fatura inteira (Perfil e Início)
 - Exclusão de lançamentos (segurar o item na lista)
 - Histórico com filtros por período (este mês, 3 meses, 6 meses, tudo)
+- Relatórios (Histórico e Início): período, comparação com o anterior e gráfico por mês e por categoria
 - Metas financeiras: criação com ícone, aportes e exclusão
 - Perfil: edição de nome/e-mail e alteração de senha
 - Lembretes das contas a pagar (Android e iOS): avisos no aparelho, desligados por padrão, com antecedência e horário no Perfil

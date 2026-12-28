@@ -258,6 +258,27 @@ void main() {
     expect(LancamentoService.saldoHoje, -150);
   });
 
+  testWidgets('UI-CONF-14 relatório sem conexão: avisa em vez de mostrar zero, e volta com "Tentar de novo"', (t) async {
+    await LancamentoService.adicionar(_despesa('Mercado', 80, Relogio.hoje));
+    await _abrirApp(t);
+    await _aba(t, 'Histórico');
+    rede = Rede.fora;
+    await tocar(t, find.byTooltip('Relatórios'));
+    await esperar(t, find.text('Tentar de novo'));
+    expect(find.text('Saídas').hitTestable(), findsNothing);
+    expect(find.text('Nenhum lançamento neste período.').hitTestable(), findsNothing);
+    rede = Rede.normal;
+    await tocar(t, find.text('Tentar de novo'));
+    await esperar(t, find.text('Por categoria'));
+    expect(find.text('R\$ 80,00').hitTestable(), findsWidgets);
+
+    // Com os dados na tela, uma recarga que falha não os apaga.
+    rede = Rede.fora;
+    LancamentoService.revisao.value++;
+    await assentar(t, 1500);
+    expect(find.text('R\$ 80,00').hitTestable(), findsWidgets);
+  });
+
   testWidgets('UI-CONF-09 meta: criar de novo após resposta perdida não duplica', (t) async {
     await _abrirApp(t);
     await _aba(t, 'Metas');

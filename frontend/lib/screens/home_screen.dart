@@ -346,6 +346,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       )
                     else
                       CategoriasCard(lancamentos: receitas, tone: FinTone.primary),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FinButton.text(
+                        label: 'Comparar períodos',
+                        icon: Icons.bar_chart,
+                        onPressed: () => Navigator.pushNamed(context, AppRoutes.relatorios),
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 24),
                   SectionHead(

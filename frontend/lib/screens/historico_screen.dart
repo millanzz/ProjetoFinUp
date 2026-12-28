@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_routes.dart';
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
 import '../core/relogio.dart';
@@ -135,7 +136,16 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
 
     final dias = grupos.entries.toList();
     final cabecalho = <Widget>[
-      const FinTopBar(title: 'Histórico'),
+      FinTopBar(
+        title: 'Histórico',
+        actions: [
+          FinIconButton(
+            icon: Icons.bar_chart,
+            tooltip: 'Relatórios',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.relatorios),
+          ),
+        ],
+      ),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(18, 2, 18, 18),

@@ -21,7 +21,7 @@ TMPD="${TEMP:-/tmp}/finup-reteste"
 mkdir -p "$EV" "$TMPD"
 date '+%Y-%m-%d %H:%M:%S %z' > "$EV/execucao.txt"
 
-(cd "$AQUI" && node --test --test-reporter=spec verificacoes.test.js conta-https.test.js paginacao.test.js envio-unico.test.js situacao.test.js recorrencias.test.js parcelas.test.js cartoes.test.js > "$EV/api-saida.txt" 2>&1)
+(cd "$AQUI" && node --test --test-reporter=spec verificacoes.test.js conta-https.test.js paginacao.test.js envio-unico.test.js situacao.test.js recorrencias.test.js parcelas.test.js cartoes.test.js relatorios.test.js > "$EV/api-saida.txt" 2>&1)
 echo "exit api: $?" >> "$EV/execucao.txt"
 
 (cd "$RAIZ/frontend" && flutter test ../testes/reteste/logout_test.dart -r expanded > "$EV/app-saida.txt" 2>&1)
@@ -55,6 +55,9 @@ echo "exit parcelas-telas: $?" >> "$EV/execucao.txt"
 (cd "$RAIZ/frontend" && flutter test ../testes/reteste/cartoes_ui_test.dart --dart-define=API_URL=http://127.0.0.1:3999 \
    --update-goldens -r expanded > "$EV/cartoes-telas-saida.txt" 2>&1)
 echo "exit cartoes-telas: $?" >> "$EV/execucao.txt"
+(cd "$RAIZ/frontend" && flutter test ../testes/reteste/relatorios_ui_test.dart --dart-define=API_URL=http://127.0.0.1:3999 \
+   --update-goldens -r expanded > "$EV/relatorios-telas-saida.txt" 2>&1)
+echo "exit relatorios-telas: $?" >> "$EV/execucao.txt"
 # O próprio teste abre na 3998 um proxy que simula a rede ruim e repassa para a API (3999)
 (cd "$RAIZ/frontend" && flutter test ../testes/reteste/confianca_saldo_test.dart --dart-define=API_URL=http://127.0.0.1:3998 \
    -r expanded > "$EV/confianca-saldo-saida.txt" 2>&1)

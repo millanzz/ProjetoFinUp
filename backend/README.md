@@ -94,6 +94,7 @@ A listagem devolve **no máximo 500 itens por padrão**, do mais recente para o 
 |--------|------|-----------|
 | GET | `/` | Receitas e despesas juntas, paginadas. Mesmos parâmetros da listagem acima, mais `?tipo=receita\|despesa` e `?situacao=aberto\|pago` |
 | GET | `/meses` | Meses (`AAAA-MM`) que têm lançamentos, do mais recente ao mais antigo |
+| GET | `/evolucao` | Somas por mês, tipo e categoria entre `?from=` e `?to=` (obrigatórios, até 120 meses): `[{ mes, tipo, categoria, total, aberto }]` |
 
 Resposta de `GET /lancamentos`: `itens` (cada um com `tipo`), `total`, `proximo_offset` (`null` na última página), `receitas`, `despesas`, `saldo`, `receitas_abertas`, `despesas_abertas` (a parte ainda em aberto) e, na primeira página, `categorias` (`[{ tipo, categoria, total }]`). Os totais são do **período inteiro**, não só da página. Com `limit=0` vêm só os totais.
 

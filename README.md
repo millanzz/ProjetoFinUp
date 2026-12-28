@@ -35,6 +35,7 @@ flutter run
 - Receitas e despesas com categoria, data, parcelamento (com antecipação) e repetição (semanal, mensal ou anual)
 - Cartões de crédito com fechamento, vencimento e limite: cada compra ou parcela cai na fatura certa
 - Histórico com filtro por período
+- Relatórios por mês, trimestre, semestre, ano ou datas livres, com a evolução de cada categoria e a comparação com o período anterior
 - Metas financeiras com aportes e ícones
 - Perfil com edição de dados e troca de senha
 - Lembretes das contas a pagar (Android e iOS): avisos no aparelho, desligados por padrão, com antecedência e horário no Perfil

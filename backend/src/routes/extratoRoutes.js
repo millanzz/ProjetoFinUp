@@ -9,5 +9,6 @@ router.use(auth);
 
 router.get('/', completar, extratoController.list);
 router.get('/meses', completar, extratoController.meses);
+router.get('/evolucao', completar, extratoController.evolucao);
 
 module.exports = router;

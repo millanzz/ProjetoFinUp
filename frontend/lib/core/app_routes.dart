@@ -9,6 +9,7 @@ import '../screens/metas_screen.dart';
 import '../screens/perfil_screen.dart';
 import '../screens/politica_privacidade_screen.dart';
 import '../screens/register_screen.dart';
+import '../screens/relatorios_screen.dart';
 import '../screens/repeticoes_screen.dart';
 
 class AppRoutes {
@@ -24,6 +25,7 @@ class AppRoutes {
   static const String privacidade = '/privacidade';
   static const String repeticoes = '/repeticoes';
   static const String cartoes = '/cartoes';
+  static const String relatorios = '/relatorios';
 
   static Map<String, WidgetBuilder> get routes => {
         login: (_) => const LoginScreen(),
@@ -38,5 +40,6 @@ class AppRoutes {
         privacidade: (_) => const PoliticaPrivacidadeScreen(),
         repeticoes: (_) => const RepeticoesScreen(),
         cartoes: (_) => const CartoesScreen(),
+        relatorios: (_) => const RelatoriosScreen(),
       };
 }

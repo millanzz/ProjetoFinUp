@@ -83,9 +83,14 @@ class SectionHead extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              title,
-              style: FinType.titleM.copyWith(color: c.text, shadows: FinFx.emboss(c)),
+            // Com fonte grande, o título encolhe em vez de ser cortado.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                title,
+                style: FinType.titleM.copyWith(color: c.text, shadows: FinFx.emboss(c)),
+              ),
             ),
           ),
           if (action != null) FinButton.text(label: action!, onPressed: onAction),
@@ -171,6 +176,9 @@ class CatRow extends StatelessWidget {
   /// direto de valor ÷ total.
   final String? percentual;
 
+  /// Embaixo da barra (a comparação, nos relatórios).
+  final Widget? detalhe;
+
   const CatRow({
     super.key,
     required this.categoria,
@@ -178,6 +186,7 @@ class CatRow extends StatelessWidget {
     required this.total,
     required this.tone,
     this.percentual,
+    this.detalhe,
   });
 
   @override
@@ -194,24 +203,32 @@ class CatRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                // Wrap: com fonte grande, o valor desce em vez de estourar.
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
                   children: [
-                    Expanded(
-                      child: Text(
-                        categoria,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: FinType.bodyL.copyWith(color: c.text),
-                      ),
+                    Text(
+                      categoria,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: FinType.bodyL.copyWith(color: c.text),
                     ),
-                    Text(percentual ?? '${(frac * 100).round()}%',
-                        style: FinType.labelM.copyWith(color: c.textVar)),
-                    const SizedBox(width: 8),
-                    Text(Fmt.brl(valor), style: FinType.titleS.copyWith(color: c.text)),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(percentual ?? '${(frac * 100).round()}%',
+                            style: FinType.labelM.copyWith(color: c.textVar)),
+                        Text(Fmt.brl(valor), style: FinType.titleS.copyWith(color: c.text)),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 FinProgress(value: frac, tone: tone, height: 10),
+                if (detalhe != null) ...[const SizedBox(height: 8), detalhe!],
               ],
             ),
           ),

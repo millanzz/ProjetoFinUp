@@ -125,3 +125,44 @@ exports.meses = async (req, res) => {
     handleError(res, err);
   }
 };
+
+/** Maior período aceito em /evolucao, em meses. */
+const MESES_MAXIMOS = 120;
+
+/**
+ * GET /lancamentos/evolucao?from=AAAA-MM-DD&to=AAAA-MM-DD — quanto entrou e saiu
+ * em cada mês do período, por categoria. Serve para os relatórios do app
+ * (evolução e comparação) sem baixar os lançamentos.
+ *
+ * Resposta: [{ mes, tipo, categoria, total, aberto }], só com o que tem
+ * lançamento, por mês e do maior para o menor. `aberto` é a parte ainda não paga
+ * (ou não recebida). Os dois dias são obrigatórios e incluídos; num mês cortado
+ * pelo período, só contam os dias dentro dele.
+ */
+exports.evolucao = async (req, res) => {
+  try {
+    const { from, to } = req.query;
+    if (from === undefined || to === undefined) throw new HttpError(400, 'Informe from e to');
+    const filtro = periodo({ from, to }, 't.date');
+    if (to < from) throw new HttpError(400, 'to deve ser igual ou depois de from');
+    const [a1, m1, a2, m2] = [from, to].flatMap((d) => d.split('-').slice(0, 2).map(Number));
+    if ((a2 - a1) * 12 + m2 - m1 >= MESES_MAXIMOS) {
+      throw new HttpError(400, `O período deve ter no máximo ${MESES_MAXIMOS} meses`);
+    }
+
+    const linhas = await dbAsync.all(
+      [...TABELAS].map(([tipo, tabela]) => `
+        SELECT substr(t.date, 1, 7) AS mes, '${tipo}' AS tipo,
+               COALESCE(c.name, 'Sem categoria') AS categoria,
+               ROUND(SUM(t.amount), 2) AS total,
+               ROUND(COALESCE(SUM(CASE WHEN t.pago = 0 THEN t.amount END), 0), 2) AS aberto
+        FROM ${tabela} t LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.user_id = ?${filtro.sql}
+        GROUP BY mes, c.name`).join(' UNION ALL ') + ' ORDER BY mes, tipo, total DESC, categoria',
+      [...TABELAS].flatMap(() => [req.userId, ...filtro.params])
+    );
+    res.json(linhas);
+  } catch (err) {
+    handleError(res, err);
+  }
+};
