@@ -446,7 +446,7 @@ void main() {
       await expectLater(
         LancamentoService.carregar(force: true),
         throwsA(isA<ApiException>().having((e) => e.message, 'message',
-            'Não foi possível conectar ao servidor. Verifique o baseUrl e a rede.')),
+            'Sem conexão com o servidor. Verifique sua internet e tente de novo.')),
       );
       expect(LancamentoService.getAll().length, cache);
       await srv.iniciar();

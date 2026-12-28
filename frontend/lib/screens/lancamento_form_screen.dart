@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_theme.dart';
 import '../core/categorias.dart';
+import '../core/chave_envio.dart';
 import '../core/formatters.dart';
 import '../core/movimento.dart';
 import '../core/transicoes.dart';
@@ -56,6 +57,9 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
 
   static const _minParcelas = 2;
   static const _maxParcelas = 48;
+
+  /// A mesma em todas as tentativas de salvar este formulário.
+  final _chaveEnvio = novaChaveEnvio();
   bool _carregando = false;
   bool _concluido = false;
 
@@ -173,11 +177,13 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
         final criado = await LancamentoService.adicionar(
           dados,
           parcelas: parcelar ? _parcelas : null,
+          chaveEnvio: _chaveEnvio,
         );
         await _confirmar();
         if (mounted) Navigator.pop(context, criado);
       }
     } on ApiException catch (e) {
+      if (e.podeTerGravado) LancamentoService.marcarDesatualizado();
       if (mounted) showFinSnack(context, e.message, erro: true);
     } catch (_) {
       if (mounted) {

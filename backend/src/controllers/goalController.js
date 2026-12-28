@@ -3,6 +3,8 @@ const {
   HttpError,
   isPositiveNumber,
   isNonNegativeNumber,
+  lerChaveEnvio,
+  ehEnvioRepetido,
   handleError,
 } = require('../utils/validators');
 
@@ -16,7 +18,25 @@ function validarIcone(icon) {
   }
 }
 
+/**
+ * Responde a uma criação repetida com a meta já gravada (200). Se os dados
+ * mudaram desde a primeira tentativa, recusa (409) em vez de duplicar.
+ */
+function responderRepetida(res, meta, enviada) {
+  if (Object.keys(enviada).some((campo) => meta[campo] !== enviada[campo])) {
+    throw new HttpError(
+      409,
+      'Esta meta já foi criada na tentativa anterior, com outros dados. Feche esta tela para conferir na lista.'
+    );
+  }
+  return res.json(meta);
+}
+
+const buscarMetaPorEnvio = (chave, userId) =>
+  dbAsync.get(`SELECT * FROM goals WHERE user_id = ? AND chave_envio = ?`, [userId, chave]);
+
 // POST /goals
+// Campo opcional `chave_envio`: repetir o mesmo envio não cria outra meta.
 exports.create = async (req, res) => {
   try {
     const { title, target_amount, current_amount, icon } = req.body;
@@ -34,21 +54,26 @@ exports.create = async (req, res) => {
     }
     const icone = icon === undefined || icon === null ? ICONE_PADRAO : icon;
     validarIcone(icone);
+    const chave = lerChaveEnvio(req.body);
+    const enviada = { title: title.trim(), target_amount, current_amount: atual, icon: icone };
 
-    const { lastID } = await dbAsync.run(
-      `INSERT INTO goals (title, target_amount, current_amount, icon, user_id)
-       VALUES (?, ?, ?, ?, ?)`,
-      [title.trim(), target_amount, atual, icone, req.userId]
-    );
+    const existente = chave && (await buscarMetaPorEnvio(chave, req.userId));
+    if (existente) return responderRepetida(res, existente, enviada);
 
-    res.status(201).json({
-      id: lastID,
-      title: title.trim(),
-      target_amount,
-      current_amount: atual,
-      icon: icone,
-      user_id: req.userId,
-    });
+    let lastID;
+    try {
+      ({ lastID } = await dbAsync.run(
+        `INSERT INTO goals (title, target_amount, current_amount, icon, user_id, chave_envio)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [...Object.values(enviada), req.userId, chave]
+      ));
+    } catch (err) {
+      // As duas tentativas chegaram juntas: o índice único barrou a segunda.
+      if (!chave || !ehEnvioRepetido(err)) throw err;
+      return responderRepetida(res, await buscarMetaPorEnvio(chave, req.userId), enviada);
+    }
+
+    res.status(201).json({ id: lastID, ...enviada, user_id: req.userId });
   } catch (err) {
     handleError(res, err);
   }
@@ -118,22 +143,37 @@ exports.update = async (req, res) => {
 };
 
 // POST /goals/:id/aportes - soma um aporte ao valor guardado.
-// A soma é feita no próprio UPDATE, então dois aportes simultâneos
-// não sobrescrevem um ao outro.
+// A soma é feita no banco (gatilho somar_aporte), então dois aportes
+// simultâneos não sobrescrevem um ao outro.
+// Campo opcional `chave_envio`: repetir o mesmo envio não soma de novo.
 exports.aportar = async (req, res) => {
   try {
     const { amount } = req.body;
     if (!isPositiveNumber(amount)) {
       throw new HttpError(400, 'amount deve ser um número positivo');
     }
+    const chave = lerChaveEnvio(req.body);
 
-    const { changes } = await dbAsync.run(
-      // ROUND(…, 2): sem resíduo de ponto flutuante (0,10 + 0,20 = 0,30) (DEF-01)
-      `UPDATE goals SET current_amount = ROUND(COALESCE(current_amount, 0) + ?, 2)
-       WHERE id = ? AND user_id = ?`,
-      [amount, req.params.id, req.userId]
-    );
-    if (changes === 0) throw new HttpError(404, 'Meta não encontrada');
+    try {
+      const { changes } = await dbAsync.run(
+        `INSERT INTO aportes (goal_id, amount, chave_envio)
+         SELECT id, ?, ? FROM goals WHERE id = ? AND user_id = ?`,
+        [amount, chave, req.params.id, req.userId]
+      );
+      if (changes === 0) throw new HttpError(404, 'Meta não encontrada');
+    } catch (err) {
+      if (!chave || !ehEnvioRepetido(err)) throw err;
+      const gravado = await dbAsync.get(
+        `SELECT amount FROM aportes WHERE goal_id = ? AND chave_envio = ?`,
+        [req.params.id, chave]
+      );
+      if (gravado?.amount !== amount) {
+        throw new HttpError(
+          409,
+          'Este aporte já foi registrado na tentativa anterior, com outro valor. Feche esta tela para conferir na meta.'
+        );
+      }
+    }
 
     const meta = await dbAsync.get(
       `SELECT * FROM goals WHERE id = ? AND user_id = ?`,

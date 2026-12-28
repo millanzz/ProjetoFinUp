@@ -382,6 +382,21 @@ class EmptyCard extends StatelessWidget {
   }
 }
 
+/// Avisa que os totais do período param no mês atual.
+class AvisoFuturos extends StatelessWidget {
+  const AvisoFuturos({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(
+          'Lançamentos dos próximos meses não entram aqui. '
+          'Veja em Entradas ou Despesas, escolhendo o mês.',
+          style: FinType.bodyS.copyWith(color: context.fin.textVar),
+        ),
+      );
+}
+
 /// Chip de mês/ano ("Out 2026 ⌄").
 class MonthChip extends StatefulWidget {
   final DateTime? mes;

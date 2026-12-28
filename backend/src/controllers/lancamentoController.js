@@ -2,7 +2,10 @@ const dbAsync = require('../utils/dbAsync');
 const {
   HttpError,
   isPositiveNumber,
+  temAteDuasCasas,
   isValidDate,
+  lerChaveEnvio,
+  ehEnvioRepetido,
   assertCategory,
   handleError,
 } = require('../utils/validators');
@@ -14,6 +17,18 @@ const {
   novoGrupo,
 } = require('../utils/parcelas');
 const { periodo, pagina } = require('../utils/paginacao');
+
+/** Valor positivo e sem frações de centavo (que fariam a soma não bater com a lista). */
+function validarValor(amount) {
+  if (!isPositiveNumber(amount)) {
+    throw new HttpError(400, 'amount deve ser um número positivo');
+  }
+  if (!temAteDuasCasas(amount)) {
+    throw new HttpError(400, 'amount deve ter no máximo 2 casas decimais');
+  }
+}
+
+const emCentavos = (v) => Math.round(v * 100);
 
 /**
  * Fábrica dos controllers de receitas (/incomes) e despesas (/expenses).
@@ -39,6 +54,43 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
     return categoryId;
   }
 
+  /** Lançamentos já gravados com esta chave de envio (vazio se nenhum). */
+  function buscarEnvio(chave, userId) {
+    return dbAsync.all(
+      `SELECT * FROM ${table} WHERE user_id = ? AND chave_envio = ? ORDER BY parcela_numero`,
+      [userId, chave]
+    );
+  }
+
+  /**
+   * Responde a um envio repetido com o que já está gravado, no mesmo formato da
+   * criação, mas com status 200. Se os dados mudaram desde a primeira tentativa,
+   * recusa (409): gravar duplicaria, e ignorar perderia a alteração sem avisar.
+   */
+  function responderRepetido(res, linhas, { amount, description, date, categoryId, n }) {
+    const [primeira] = linhas;
+    const total = linhas.reduce((s, l) => s + emCentavos(l.amount), 0);
+    const igual = total === emCentavos(amount)
+      && linhas.length === n
+      && primeira.date === date
+      && primeira.category_id === categoryId
+      && (primeira.description || null) === (description || null);
+    if (!igual) {
+      throw new HttpError(
+        409,
+        'Este lançamento já foi salvo na tentativa anterior, com outros dados. Feche esta tela e edite-o na lista.'
+      );
+    }
+    if (n === 1) return res.json(primeira);
+    return res.json({
+      ...primeira,
+      valor_total: amount,
+      parcelas: linhas.map((l) => ({
+        id: l.id, amount: l.amount, date: l.date, parcela_numero: l.parcela_numero,
+      })),
+    });
+  }
+
   /**
    * Cria uma compra/receita parcelada: `amount` é o valor TOTAL, dividido
    * em `n` lançamentos mensais ligados pelo mesmo parcela_grupo.
@@ -48,19 +100,19 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
    * na conexão única compartilhada por todas as requisições, e compras
    * parceladas simultâneas falhavam com erro 500 (DEF-16).
    */
-  async function criarParcelado(req, res, { amount, description, date, categoryId, n }) {
+  async function criarParcelado(req, res, { amount, description, date, categoryId, n, chave }) {
     const grupo = novoGrupo();
     const valores = dividirValor(amount, n);
     const datas = datasParcelas(date, n);
 
-    const linhas = valores.map(() => '(?, ?, ?, ?, 1, ?, ?, ?, ?)').join(', ');
+    const linhas = valores.map(() => '(?, ?, ?, ?, 1, ?, ?, ?, ?, ?)').join(', ');
     const params = valores.flatMap((v, i) => [
-      v, description || null, datas[i], categoryId, req.userId, grupo, i + 1, n,
+      v, description || null, datas[i], categoryId, req.userId, grupo, i + 1, n, chave,
     ]);
     await dbAsync.run(
       `INSERT INTO ${table}
          (amount, description, date, category_id, parcelado, user_id,
-          parcela_grupo, parcela_numero, parcela_total)
+          parcela_grupo, parcela_numero, parcela_total, chave_envio)
        VALUES ${linhas}`,
       params
     );
@@ -87,6 +139,7 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
 
   // POST /
   // Campo opcional `parcelas` (2 a 48): divide `amount` em parcelas mensais.
+  // Campo opcional `chave_envio`: repetir o mesmo envio não grava de novo.
   async function create(req, res) {
     try {
       const { amount, description, date, category_id, parcelado, parcelas } = req.body;
@@ -94,9 +147,8 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
       if (amount === undefined || amount === null || !date) {
         throw new HttpError(400, 'amount e date são obrigatórios');
       }
-      if (!isPositiveNumber(amount)) {
-        throw new HttpError(400, 'amount deve ser um número positivo');
-      }
+      validarValor(amount);
+      const chave = lerChaveEnvio(req.body);
       if (!isValidDate(date)) {
         throw new HttpError(400, 'date deve estar no formato AAAA-MM-DD');
       }
@@ -116,30 +168,43 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
       }
       const categoryId = await resolveCategory(category_id, req.userId);
 
-      if (Number.isInteger(parcelas) && parcelas >= MIN_PARCELAS) {
-        return await criarParcelado(req, res, {
-          amount, description, date, categoryId, n: parcelas,
-        });
+      const n = Number.isInteger(parcelas) && parcelas >= MIN_PARCELAS ? parcelas : 1;
+      const envio = { amount, description, date, categoryId, n, chave };
+
+      if (chave) {
+        const linhas = await buscarEnvio(chave, req.userId);
+        if (linhas.length > 0) return responderRepetido(res, linhas, envio);
       }
 
-      const { lastID } = await dbAsync.run(
-        `INSERT INTO ${table} (amount, description, date, category_id, parcelado, user_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [amount, description || null, date, categoryId, parcelado ? 1 : 0, req.userId]
-      );
-
-      res.status(201).json({
-        id: lastID,
-        amount,
-        description: description || null,
-        date,
-        category_id: categoryId,
-        parcelado: parcelado ? 1 : 0,
-        user_id: req.userId,
-      });
+      try {
+        if (n > 1) return await criarParcelado(req, res, envio);
+        return await criarSimples(req, res, envio, parcelado);
+      } catch (err) {
+        // As duas tentativas chegaram juntas: o índice único barrou a segunda.
+        if (!chave || !ehEnvioRepetido(err)) throw err;
+        return responderRepetido(res, await buscarEnvio(chave, req.userId), envio);
+      }
     } catch (err) {
       handleError(res, err);
     }
+  }
+
+  async function criarSimples(req, res, { amount, description, date, categoryId, chave }, parcelado) {
+    const { lastID } = await dbAsync.run(
+      `INSERT INTO ${table} (amount, description, date, category_id, parcelado, user_id, chave_envio)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [amount, description || null, date, categoryId, parcelado ? 1 : 0, req.userId, chave]
+    );
+
+    res.status(201).json({
+      id: lastID,
+      amount,
+      description: description || null,
+      date,
+      category_id: categoryId,
+      parcelado: parcelado ? 1 : 0,
+      user_id: req.userId,
+    });
   }
 
   // GET /   aceita ?month=AAAA-MM, ?from=, ?to= (AAAA-MM-DD), ?limit= e ?offset=
@@ -188,9 +253,7 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
       const params = [];
 
       if (amount !== undefined) {
-        if (!isPositiveNumber(amount)) {
-          throw new HttpError(400, 'amount deve ser um número positivo');
-        }
+        validarValor(amount);
         fields.push('amount = ?');
         params.push(amount);
       }

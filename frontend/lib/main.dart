@@ -18,13 +18,13 @@ Future<void> main() async {
   final logado = await AuthService.restaurarSessao();
 
   if (logado) {
-    // Pré-carrega os dados; se falhar, as telas recarregam depois.
-    try {
-      await Future.wait([
-        LancamentoService.carregar(force: true),
-        CategoriaService.carregar(force: true),
-      ]);
-    } catch (_) {}
+    // Pré-carrega os dados; se falhar, as telas avisam e deixam tentar de novo.
+    final carga = Future.wait([
+      LancamentoService.carregar(force: true),
+      CategoriaService.carregar(force: true),
+    ]).then<void>((_) {}, onError: (_) {});
+    // Sem conexão, abre logo em vez de esperar mais um tempo limite.
+    if (AuthService.sessaoConfirmada) await carga;
   }
 
   runApp(FinanceiroApp(logado: logado));

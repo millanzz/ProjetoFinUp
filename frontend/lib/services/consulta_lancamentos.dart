@@ -127,6 +127,12 @@ class ConsultaLancamentos extends ChangeNotifier {
     return _buscar(0, _itens.length.clamp(tamanhoPagina, 1000));
   }
 
+  /// Como [recarregar], mas lança o erro se a busca falhar.
+  Future<void> recarregarOuFalhar() async {
+    await recarregar();
+    if (erro != null) throw erro!;
+  }
+
   @override
   void dispose() {
     _descartada = true;

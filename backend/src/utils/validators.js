@@ -11,6 +11,9 @@ class HttpError extends Error {
 /** Número finito e maior que zero. */
 const isPositiveNumber = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
+/** Sem frações de centavo: 10.99 sim, 10.999 não. */
+const temAteDuasCasas = (v) => Number(v.toFixed(2)) === v;
+
 /** Número finito e maior ou igual a zero. */
 const isNonNegativeNumber = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
@@ -33,6 +36,21 @@ const normalizeEmail = (email) =>
   typeof email === 'string' ? email.trim().toLowerCase() : email;
 
 const isValidEmail = (email) => typeof email === 'string' && EMAIL_RE.test(email);
+
+/** Formato de `chave_envio`: identificador aleatório criado pelo app. */
+const CHAVE_ENVIO = /^[A-Za-z0-9-]{16,64}$/;
+
+/** Lê o campo opcional `chave_envio` do corpo (null se não veio). */
+function lerChaveEnvio(body) {
+  const chave = body.chave_envio ?? null;
+  if (chave !== null && (typeof chave !== 'string' || !CHAVE_ENVIO.test(chave))) {
+    throw new HttpError(400, 'chave_envio deve ter de 16 a 64 letras, números ou hífens');
+  }
+  return chave;
+}
+
+/** O índice único barrou um envio que outra requisição acabou de gravar. */
+const ehEnvioRepetido = (err) => err.code === 'SQLITE_CONSTRAINT' && /UNIQUE/.test(err.message);
 
 /**
  * Garante que a categoria existe, pertence ao usuário e é do tipo certo.
@@ -85,11 +103,14 @@ const escapeHtml = (v) =>
 module.exports = {
   HttpError,
   isPositiveNumber,
+  temAteDuasCasas,
   isNonNegativeNumber,
   isValidDate,
   isValidMonth,
   normalizeEmail,
   isValidEmail,
+  lerChaveEnvio,
+  ehEnvioRepetido,
   assertCategory,
   handleError,
   erroInterno,

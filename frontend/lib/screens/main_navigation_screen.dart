@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
 import '../services/lancamento_service.dart';
+import '../services/meta_service.dart';
 import '../widgets/fin_layout.dart';
 import '../widgets/fin_movimento.dart';
 import 'historico_screen.dart';
@@ -48,8 +49,28 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen> with WidgetsBindingObserver {
   int _selectedIndex = Abas.home;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// De volta ao app: o mês pode ter virado ou a internet ter voltado.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    LancamentoService.carregarSeDesatualizado().catchError((_) {});
+    if (!MetaService.carregado) MetaService.carregar().then<void>((_) {}, onError: (_) {});
+  }
 
   static const _itens = [
     FinNavItem('Início', Icons.home_rounded),

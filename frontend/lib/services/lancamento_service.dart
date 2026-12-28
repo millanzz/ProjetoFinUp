@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/chave_envio.dart';
 import '../core/formatters.dart';
 import '../core/movimento.dart';
+import '../core/relogio.dart';
 import '../models/lancamento_model.dart';
 import 'api_client.dart';
 import 'categoria_service.dart';
@@ -31,21 +33,30 @@ class LancamentoService {
   static List<LancamentoModel> _lancamentos = [];
   static bool _carregado = false;
   static DateTime? _carregadoEm;
-  static DateTime _desde = _inicioDoMesAtual();
+  static DateTime _desde = Relogio.inicioDoMes;
   static double _totalReceitas = 0;
   static double _totalDespesas = 0;
   static List<DateTime> _meses = [];
-
-  static DateTime _inicioDoMesAtual() {
-    final agora = DateTime.now();
-    return DateTime(agora.year, agora.month);
-  }
 
   /// Incrementado a cada mudança no cache. As abas (que ficam vivas num
   /// IndexedStack) escutam isto para se redesenhar; as consultas paginadas
   /// também, para recarregar depois de uma inclusão, edição ou exclusão.
   static final ValueNotifier<int> revisao = ValueNotifier<int>(0);
   static void _notificar() => revisao.value++;
+
+  /// Se os lançamentos já foram carregados alguma vez nesta sessão. Enquanto
+  /// for falso, o cache vazio NÃO significa saldo zero: as telas mostram
+  /// "carregando" ou [falha] no lugar dos valores.
+  static bool get carregado => _carregado;
+
+  /// Erro da última carga, ou `null` se ela deu certo.
+  static final ValueNotifier<ApiException?> falha = ValueNotifier(null);
+
+  /// Há lançamentos depois do mês atual (parcelas a vencer, por exemplo)?
+  static bool get temFuturos {
+    final fim = Relogio.fimDoMes;
+    return _lancamentos.any((l) => l.data.isAfter(fim));
+  }
 
   // ── Leitura (síncrona, a partir do cache) ─────────────────────
 
@@ -92,8 +103,20 @@ class LancamentoService {
   /// e a lista de meses, e atualiza o cache.
   static Future<void> carregar({bool force = false}) async {
     if (_carregado && !force) return;
+    try {
+      await _carregar();
+      falha.value = null;
+    } on ApiException catch (e) {
+      falha.value = e;
+      rethrow;
+    } catch (_) {
+      falha.value = ApiException('Não foi possível carregar seus lançamentos.');
+      rethrow;
+    }
+  }
 
-    final desde = _inicioDoMesAtual();
+  static Future<void> _carregar() async {
+    final desde = Relogio.inicioDoMes;
     final rota = '/lancamentos?from=${dia(desde)}&limit=$tamanhoPaginaJanela';
     final resultados = await Future.wait([
       ApiClient.get('$rota&offset=0'),
@@ -186,16 +209,21 @@ class LancamentoService {
   /// Com [parcelas] ≥ 2, o valor é o TOTAL e o backend cria uma parcela
   /// por mês. Nesse caso devolve a 1ª parcela (com o grupo preenchido,
   /// para o "Desfazer" poder remover todas).
+  ///
+  /// Para tentar de novo depois de uma falha, passe a mesma [chaveEnvio]: a
+  /// primeira tentativa pode ter sido gravada sem a resposta chegar.
   static Future<LancamentoModel> adicionar(
     LancamentoModel lancamento, {
     int? parcelas,
+    String? chaveEnvio,
   }) async {
+    final chave = chaveEnvio ?? novaChaveEnvio();
     final rota = lancamento.isReceita ? '/incomes' : '/expenses';
     final dados = await _comCategoriaAtualizada(
       lancamento,
       (categoryId) => ApiClient.post(
         rota,
-        lancamento.toApiJson(categoryId: categoryId, parcelas: parcelas),
+        lancamento.toApiJson(categoryId: categoryId, parcelas: parcelas, chaveEnvio: chave),
       ),
     );
 
@@ -219,9 +247,7 @@ class LancamentoService {
             parcelaTotal: total,
           ),
       ];
-      _lancamentos
-        ..addAll(criadas.where(_naJanela))
-        ..sort((a, b) => b.data.compareTo(a.data));
+      _incluirNoCache(criadas);
       ListasVivas.marcarNovos(criadas.map((l) => l.chave));
       await _atualizarResumo(criadas.map((l) => l.data));
       _notificar();
@@ -239,15 +265,25 @@ class LancamentoService {
     );
 
     ListasVivas.marcarNovos([criado.chave]);
-    if (_naJanela(criado)) {
-      _lancamentos
-        ..add(criado)
-        ..sort((a, b) => b.data.compareTo(a.data));
-    }
+    _incluirNoCache([criado]);
     await _atualizarResumo([criado.data]);
     _notificar();
     return criado;
   }
+
+  /// Um envio repetido devolve o que já estava gravado, e uma recarga pode tê-lo
+  /// trazido antes: troca pela chave em vez de somar.
+  static void _incluirNoCache(List<LancamentoModel> novos) {
+    final chaves = {for (final l in novos) l.chave};
+    _lancamentos
+      ..removeWhere((l) => chaves.contains(l.chave))
+      ..addAll(novos.where(_naJanela))
+      ..sort((a, b) => b.data.compareTo(a.data));
+  }
+
+  /// O que está no cache pode não refletir o servidor (ex.: um envio sem
+  /// resposta): a próxima [carregarSeDesatualizado] recarrega.
+  static void marcarDesatualizado() => _carregadoEm = null;
 
   /// Atualiza o lançamento no backend (PUT /incomes/:id ou /expenses/:id)
   /// e substitui a versão antiga no cache local.
@@ -337,6 +373,7 @@ class LancamentoService {
     _totalReceitas = 0;
     _totalDespesas = 0;
     _meses = [];
+    falha.value = null;
     _notificar();
   }
 }

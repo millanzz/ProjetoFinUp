@@ -77,13 +77,15 @@ class LancamentoModel {
 
   /// Corpo enviado para a API na criação/edição.
   /// Com [parcelas] ≥ 2, o backend divide [valor] (total) em parcelas mensais.
-  Map<String, dynamic> toApiJson({int? categoryId, int? parcelas}) => {
+  /// [chaveEnvio] identifica o envio: repeti-lo não grava outro lançamento.
+  Map<String, dynamic> toApiJson({int? categoryId, int? parcelas, String? chaveEnvio}) => {
         'amount': valor,
         'description': titulo,
         'date': dataApi,
         if (categoryId != null) 'category_id': categoryId,
         'parcelado': parcelado,
         if (parcelas != null && parcelas >= 2) 'parcelas': parcelas,
+        if (chaveEnvio != null) 'chave_envio': chaveEnvio,
       };
 
   /// Cópia com outros campos de parcela (usada ao editar uma parcela).

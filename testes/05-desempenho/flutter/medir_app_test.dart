@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/io_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:FinUp/core/api_config.dart';
+import 'package:FinUp/core/relogio.dart';
 import 'package:FinUp/main.dart';
 import 'package:FinUp/models/lancamento_model.dart';
 import 'package:FinUp/services/auth_service.dart';
@@ -131,6 +132,10 @@ void main() {
     r['troca_aba_ms'] = trocas;
     salvar();
 
+    // O "Tudo" vai até o fim do mês atual: parcelas futuras não entram.
+    final totalAteOMes = ((await ApiClient.get(
+        '/lancamentos?limit=0&to=${LancamentoService.dia(Relogio.fimDoMes)}')) as Map)['total'] as int;
+
     // 6) Histórico com o filtro "Tudo" (a lista inteira na tela)
     final rev = LancamentoService.revisao.value;
     await t.tap(find.text('Histórico').last, warnIfMissed: false);
@@ -140,7 +145,7 @@ void main() {
     }
     await t.pump();
     // Mede até a tela mostrar a quantidade total (1ª página + totais da API).
-    final contagem = find.text('$totalUsuario ${totalUsuario == 1 ? 'lançamento' : 'lançamentos'}');
+    final contagem = find.text('$totalAteOMes ${totalAteOMes == 1 ? 'lançamento' : 'lançamentos'}');
     final tudo = <double>[];
     for (var i = 0; i < 3; i++) {
       for (final filtro in ['Tudo', 'Este mês']) {

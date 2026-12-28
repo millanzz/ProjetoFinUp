@@ -32,6 +32,8 @@ class LancamentoAcoes {
         builder: (_) => LancamentoFormScreen(tipo: tipo),
       ),
     );
+    // Se uma tentativa ficou sem resposta, busca o que o servidor gravou.
+    LancamentoService.carregarSeDesatualizado().catchError((_) {});
     if (criado is! LancamentoModel || !context.mounted) return;
 
     final tipoTexto = criado.isReceita ? 'Receita salva' : 'Despesa salva';

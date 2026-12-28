@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 
 import '../core/app_theme.dart';
 import '../core/categorias.dart';
+import '../core/chave_envio.dart';
 import '../core/formatters.dart';
 import '../core/movimento.dart';
 import '../models/meta_model.dart';
 import '../services/api_client.dart';
 import '../services/meta_service.dart';
+import '../widgets/aviso_falha.dart';
 import '../widgets/carpa.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
@@ -33,9 +35,11 @@ class _MetasScreenState extends State<MetasScreen> {
   }
 
   Future<void> _carregarMetas() async {
-    try {
-      await MetaService.carregar();
-    } catch (_) {}
+    await recarregarComAviso(
+      context,
+      MetaService.carregar,
+      temDados: () => MetaService.carregado,
+    );
     if (mounted) setState(() => _carregando = false);
   }
 
@@ -48,8 +52,9 @@ class _MetasScreenState extends State<MetasScreen> {
     final valorMetaController = TextEditingController();
     final valorInicialController = TextEditingController();
     var icone = 'flag';
-    final erroTitulo = FinErro(), erroValor = FinErro();
+    final erroTitulo = FinErro(), erroValor = FinErro(), erroInicial = FinErro();
     var salvando = false, concluido = false;
+    final envio = _Envio();
 
     final criada = await showFinSheet<bool>(
       context: context,
@@ -59,7 +64,8 @@ class _MetasScreenState extends State<MetasScreen> {
         Future<void> criar() async {
           final titulo = tituloController.text.trim();
           final valorMeta = Fmt.parseValor(valorMetaController.text);
-          final valorInicial = Fmt.parseValor(valorInicialController.text) ?? 0;
+          final textoInicial = valorInicialController.text.trim();
+          final valorInicial = textoInicial.isEmpty ? 0.0 : Fmt.parseValor(textoInicial);
 
           if (titulo.isEmpty) {
             erroTitulo.mostrar('Informe o título da meta.');
@@ -67,6 +73,10 @@ class _MetasScreenState extends State<MetasScreen> {
           }
           if (valorMeta == null || valorMeta <= 0) {
             erroValor.mostrar('Informe um valor de meta válido.');
+            return;
+          }
+          if (valorInicial == null) {
+            erroInicial.mostrar('Informe um valor válido ou deixe em branco.');
             return;
           }
 
@@ -77,18 +87,17 @@ class _MetasScreenState extends State<MetasScreen> {
               valorMeta: valorMeta,
               valorInicial: valorInicial,
               icone: icone,
+              chaveEnvio: envio.chave,
             );
+            envio.incerto = false;
             if (!ctx.mounted) return;
             HapticFeedback.mediumImpact();
             setSheet(() => concluido = true);
             await Future<void>.delayed(Movimento.de(ctx, Movimento.verConfirmacao));
             if (ctx.mounted) Navigator.pop(ctx, true);
-          } on ApiException catch (e) {
-            setSheet(() => salvando = false);
-            if (mounted) showFinSnack(context, e.message, erro: true);
-          } catch (_) {
-            setSheet(() => salvando = false);
-            if (mounted) showFinSnack(context, 'Não foi possível criar a meta.', erro: true);
+          } catch (e) {
+            if (ctx.mounted) setSheet(() => salvando = false);
+            _falhouAoSalvar(e, envio, 'Não foi possível criar a meta.');
           }
         }
 
@@ -120,6 +129,7 @@ class _MetasScreenState extends State<MetasScreen> {
               label: 'Valor inicial (opcional)',
               hint: 'R\$ 0,00',
               controller: valorInicialController,
+              erro: erroInicial,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
             const SizedBox(height: 16),
@@ -154,7 +164,22 @@ class _MetasScreenState extends State<MetasScreen> {
       },
     );
 
+    _fechou(envio);
     if (criada == true && mounted) showFinSnack(context, 'Meta criada');
+  }
+
+  void _falhouAoSalvar(Object erro, _Envio envio, String padrao) {
+    if (!mounted) return;
+    showFinSnack(context, erro is ApiException ? erro.message : padrao, erro: true);
+    envio.incerto = erro is ApiException && erro.podeTerGravado;
+    if (envio.fechado && envio.incerto) _carregarMetas();
+  }
+
+  /// Se a pessoa desistiu sem saber se gravou, busca a lista de novo: sem ver
+  /// a meta ou o aporte, ela faria tudo outra vez.
+  void _fechou(_Envio envio) {
+    envio.fechado = true;
+    if (envio.incerto && mounted) _carregarMetas();
   }
 
   // ── Aporte ───────────────────────────────────────────────────
@@ -163,6 +188,7 @@ class _MetasScreenState extends State<MetasScreen> {
     final valorController = TextEditingController();
     final erroValor = FinErro();
     var salvando = false;
+    final envio = _Envio();
 
     final ok = await showFinDialog<bool>(
       context: context,
@@ -209,17 +235,19 @@ class _MetasScreenState extends State<MetasScreen> {
                   }
                   setD(() => salvando = true);
                   try {
-                    await MetaService.aportar(meta, valor);
+                    await MetaService.aportar(meta, valor, chaveEnvio: envio.chave);
+                    envio.incerto = false;
                     if (ctx.mounted) Navigator.pop(ctx, true);
-                  } catch (_) {
-                    setD(() => salvando = false);
-                    if (mounted) showFinSnack(context, 'Não foi possível registrar o aporte.', erro: true);
+                  } catch (e) {
+                    if (ctx.mounted) setD(() => salvando = false);
+                    _falhouAoSalvar(e, envio, 'Não foi possível registrar o aporte.');
                   }
                 },
         ),
       ],
     );
 
+    _fechou(envio);
     if (ok == true && mounted) showFinSnack(context, 'Aporte registrado');
   }
 
@@ -245,7 +273,7 @@ class _MetasScreenState extends State<MetasScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: MetaService.revisao,
+      listenable: Listenable.merge([MetaService.revisao, MetaService.falha]),
       builder: (context, _) => _build(context),
     );
   }
@@ -255,6 +283,7 @@ class _MetasScreenState extends State<MetasScreen> {
     final metas = MetaService.metas;
     final guardado = metas.fold<double>(0, (s, m) => s + m.valorAtual);
     final alvo = metas.fold<double>(0, (s, m) => s + m.valorMeta);
+    final falha = MetaService.falha.value;
     final concluidas = metas.where((m) => m.concluida).length;
 
     return FinScaffold(
@@ -274,6 +303,8 @@ class _MetasScreenState extends State<MetasScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 60),
                       child: Center(child: CircularProgressIndicator(color: c.primary)),
                     )
+                  : !MetaService.carregado && falha != null
+                  ? AvisoFalha(falha: falha, tentarDeNovo: _carregarMetas)
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -357,6 +388,15 @@ class _MetasScreenState extends State<MetasScreen> {
       ),
     );
   }
+}
+
+/// Uma janela de criar meta ou aportar: a chave é a mesma em todas as tentativas.
+class _Envio {
+  final chave = novaChaveEnvio();
+
+  /// A última tentativa falhou sem dizer se o servidor gravou.
+  bool incerto = false;
+  bool fechado = false;
 }
 
 /// Barra branca de progresso dentro do card azul.

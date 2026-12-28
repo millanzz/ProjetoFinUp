@@ -30,14 +30,26 @@ class Fmt {
     return r == 0 ? 0 : r; // também troca -0.0 por 0
   }
 
-  /// Aceita "1.234,56", "1234,56" e "1234.56".
+  static final _milhares = RegExp(r'^[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?$');
+  static final _comVirgula = RegExp(r'^\d*,\d{0,2}$');
+  static final _comPonto = RegExp(r'^\d*\.\d{1,2}$');
+  static final _inteiro = RegExp(r'^\d+$');
+
+  /// Aceita "1.234,56", "1234,56", "1234.56", "1.234" e "1234".
+  ///
+  /// Ponto seguido de 3 dígitos é separador de milhar, como se escreve no
+  /// Brasil: "1.000" são mil reais, não um. O que é ambíguo ou tem frações de
+  /// centavo ("10,999", "1,234.56") devolve null, para a tela pedir a correção
+  /// em vez de salvar outro valor.
   static double? parseValor(String texto) {
-    var s = texto.trim().replaceAll('R\$', '').replaceAll(' ', '');
-    if (s.isEmpty) return null;
-    if (s.contains(',')) {
-      s = s.replaceAll('.', '').replaceAll(',', '.');
+    final s = texto.replaceAll('R\$', '').replaceAll(RegExp(r'\s'), '');
+    if (!s.contains(RegExp(r'\d'))) return null;
+    if (_milhares.hasMatch(s) || _comVirgula.hasMatch(s)) {
+      final n = s.replaceAll('.', '').replaceAll(',', '.');
+      return double.tryParse('0${n.endsWith('.') ? '${n}0' : n}');
     }
-    return double.tryParse(s);
+    if (_comPonto.hasMatch(s) || _inteiro.hasMatch(s)) return double.tryParse('0$s');
+    return null;
   }
 
   /// 0,00 para preencher campos de valor.

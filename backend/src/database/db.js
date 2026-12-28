@@ -115,7 +115,43 @@ db.serialize(() => {
     db.run(`ALTER TABLE ${tabela} ADD COLUMN parcela_grupo TEXT`, () => {});
     db.run(`ALTER TABLE ${tabela} ADD COLUMN parcela_numero INTEGER`, () => {});
     db.run(`ALTER TABLE ${tabela} ADD COLUMN parcela_total INTEGER`, () => {});
+    // Identificador do envio, criado pelo app: se a resposta se perde e a pessoa
+    // salva de novo, a API reconhece o envio e não grava outro lançamento.
+    db.run(`ALTER TABLE ${tabela} ADD COLUMN chave_envio TEXT`, () => {});
+    // As parcelas de uma compra têm a mesma chave; por isso o número entra no índice.
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_${tabela}_envio
+            ON ${tabela}(user_id, chave_envio, COALESCE(parcela_numero, 0))
+            WHERE chave_envio IS NOT NULL`);
   }
+
+  // Metas e aportes também não se repetem quando o app reenvia (chave_envio).
+  db.run(`ALTER TABLE goals ADD COLUMN chave_envio TEXT`, () => {});
+  db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_goals_envio
+          ON goals(user_id, chave_envio) WHERE chave_envio IS NOT NULL`);
+
+  // Cada aporte é uma linha, e o gatilho soma o valor à meta no mesmo comando:
+  // ou grava os dois, ou nenhum. Aportes de antes desta tabela já estão somados
+  // em goals.current_amount e não têm linha aqui.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS aportes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_id INTEGER NOT NULL,
+      amount REAL NOT NULL,
+      chave_envio TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(goal_id) REFERENCES goals(id) ON DELETE CASCADE
+    );
+  `);
+  db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_aportes_envio
+          ON aportes(goal_id, chave_envio)`);
+  // ROUND(…, 2): sem resíduo de ponto flutuante (0,10 + 0,20 = 0,30) (DEF-01)
+  db.run(`
+    CREATE TRIGGER IF NOT EXISTS somar_aporte AFTER INSERT ON aportes
+    BEGIN
+      UPDATE goals SET current_amount = ROUND(COALESCE(current_amount, 0) + NEW.amount, 2)
+      WHERE id = NEW.goal_id;
+    END;
+  `);
 
   // Metas antigas guardavam emoji no ícone; o app novo usa nomes
   // ('flag', 'flight'…). Converte uma vez os emojis conhecidos.
