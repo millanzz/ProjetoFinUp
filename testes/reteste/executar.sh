@@ -5,7 +5,10 @@
 #   2. App: DEF-18 (logout) e arredondamento
 #   1b. API: paginação das listas (PAG-01 a 08)
 #   1c. API: envio repetido não duplica e centavos (ENV-01 a 11)
-#   3b. App com rede ruim, parcelas futuras e virada do mês (UI-CONF-01 a 11)
+#   3b. App com rede ruim, parcelas futuras e virada do mês (UI-CONF-01 a 12)
+#   1d. API: pago ou em aberto (SIT-01 a 06)
+#   3c. Telas: pago ou em aberto (UI-SIT-01 a 04)
+#   3d. Telas: lembretes de vencimento (UI-LEM-01 a 04)
 #   3. Telas reais: excluir conta, política, trocar senha sem cair; paginação (UI-PAG-01/02)
 #   4. DEF-10: permissão de Internet no APK de release
 #   5. DEF-11 + HTTPS: build Web release falando com a API em HTTPS, no Chrome e no Edge
@@ -17,7 +20,7 @@ TMPD="${TEMP:-/tmp}/finup-reteste"
 mkdir -p "$EV" "$TMPD"
 date '+%Y-%m-%d %H:%M:%S %z' > "$EV/execucao.txt"
 
-(cd "$AQUI" && node --test --test-reporter=spec verificacoes.test.js conta-https.test.js paginacao.test.js envio-unico.test.js > "$EV/api-saida.txt" 2>&1)
+(cd "$AQUI" && node --test --test-reporter=spec verificacoes.test.js conta-https.test.js paginacao.test.js envio-unico.test.js situacao.test.js > "$EV/api-saida.txt" 2>&1)
 echo "exit api: $?" >> "$EV/execucao.txt"
 
 (cd "$RAIZ/frontend" && flutter test ../testes/reteste/logout_test.dart -r expanded > "$EV/app-saida.txt" 2>&1)
@@ -33,6 +36,12 @@ echo "exit telas: $?" >> "$EV/execucao.txt"
 (cd "$RAIZ/frontend" && flutter test ../testes/reteste/paginacao_ui_test.dart --dart-define=API_URL=http://127.0.0.1:3999 \
    --update-goldens -r expanded > "$EV/paginacao-telas-saida.txt" 2>&1)
 echo "exit paginacao-telas: $?" >> "$EV/execucao.txt"
+(cd "$RAIZ/frontend" && flutter test ../testes/reteste/situacao_ui_test.dart --dart-define=API_URL=http://127.0.0.1:3999 \
+   --update-goldens -r expanded > "$EV/situacao-telas-saida.txt" 2>&1)
+echo "exit situacao-telas: $?" >> "$EV/execucao.txt"
+(cd "$RAIZ/frontend" && flutter test ../testes/reteste/lembretes_ui_test.dart --dart-define=API_URL=http://127.0.0.1:3999 \
+   --update-goldens -r expanded > "$EV/lembretes-telas-saida.txt" 2>&1)
+echo "exit lembretes-telas: $?" >> "$EV/execucao.txt"
 # O próprio teste abre na 3998 um proxy que simula a rede ruim e repassa para a API (3999)
 (cd "$RAIZ/frontend" && flutter test ../testes/reteste/confianca_saldo_test.dart --dart-define=API_URL=http://127.0.0.1:3998 \
    -r expanded > "$EV/confianca-saldo-saida.txt" 2>&1)

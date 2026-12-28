@@ -8,11 +8,13 @@ import 'core/theme_controller.dart';
 import 'services/auth_service.dart';
 import 'services/categoria_service.dart';
 import 'services/lancamento_service.dart';
+import 'services/lembrete_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await ThemeController.carregar();
+  await LembreteService.iniciar();
 
   // Tenta restaurar a sessão salva (token JWT no shared_preferences)
   final logado = await AuthService.restaurarSessao();

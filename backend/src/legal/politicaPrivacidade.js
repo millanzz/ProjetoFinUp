@@ -10,7 +10,7 @@
  * preenchidos pela equipe antes da publicação.
  */
 const VERSAO = '1.0';
-const ATUALIZADA_EM = '22/11/2026';
+const ATUALIZADA_EM = '28/12/2026';
 const CONTATO = process.env.PRIVACIDADE_CONTATO || '[e-mail de contato da equipe]';
 
 const secoes = [
@@ -25,9 +25,9 @@ const secoes = [
     titulo: '2. Quais dados coletamos',
     paragrafos: [
       'Dados da conta: nome, e-mail e senha. A senha nunca é guardada como foi digitada: armazenamos apenas um resumo criptográfico (hash bcrypt) que não permite recuperá-la.',
-      'Dados que você registra: receitas e despesas (valor, descrição, data, categoria e parcelamento), categorias que você cria e metas financeiras (título, valor da meta, valor guardado e ícone).',
+      'Dados que você registra: receitas e despesas (valor, descrição, data, categoria, parcelamento e se já foram pagas ou recebidas), categorias que você cria e metas financeiras (título, valor da meta, valor guardado e ícone).',
       'Recuperação de senha: quando você pede um código, guardamos apenas o hash do código, a validade (15 minutos) e o número de tentativas.',
-      'No seu aparelho: o token de sessão (para manter você conectado) e a preferência de tema (claro ou escuro).',
+      'No seu aparelho: o token de sessão (para manter você conectado), a preferência de tema (claro ou escuro) e a configuração dos lembretes. Se você ativar os lembretes, os avisos das contas em aberto (descrição, valor e vencimento) ficam agendados no próprio aparelho, sem passar por serviços de terceiros, e são apagados ao sair da conta.',
       'Não coletamos localização, contatos, fotos, câmera, microfone, dados de cartão ou de conta bancária. O FinUp não se conecta a bancos: todos os valores são digitados por você. Não usamos ferramentas de publicidade nem de análise de comportamento.',
     ],
   },

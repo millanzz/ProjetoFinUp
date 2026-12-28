@@ -176,15 +176,18 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
     final consulta = _consulta;
     final List<LancamentoModel> lista;
     final double total;
+    final double emAberto;
     final int quantidade;
     if (consulta == null) {
       final todos = _isReceita ? LancamentoService.getReceitas() : LancamentoService.getDespesas();
       lista = todos.where((l) => Fmt.mesmoMes(l.data, _mes!)).toList();
       total = lista.fold<double>(0, (s, l) => s + l.valor);
+      emAberto = lista.where((l) => !l.pago).fold<double>(0, (s, l) => s + l.valor);
       quantidade = lista.length;
     } else {
       lista = consulta.itens;
       total = _isReceita ? consulta.receitas : consulta.despesas;
+      emAberto = _isReceita ? consulta.receitasAbertas : consulta.despesasAbertas;
       quantidade = consulta.total;
     }
     final erro = consulta != null
@@ -196,6 +199,12 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
     final semTotais = aguardando || erro != null;
     final temMais = consulta != null ? consulta.temMais : lista.length > _visiveis;
     final linhas = consulta != null ? lista : lista.take(_visiveis);
+    final inclui = semTotais
+        ? null
+        : Fmt.incluiEmAberto(
+            aPagar: _isReceita ? 0 : emAberto,
+            aReceber: _isReceita ? emAberto : 0,
+          );
     final periodo = _mes == null ? 'no total' : 'em ${Fmt.meses[_mes!.month - 1]}';
 
     return FinScaffold(
@@ -259,6 +268,13 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
                             color: Colors.white.withValues(alpha: 0.85),
                           ),
                         ),
+                        if (inclui != null)
+                          Text(
+                            inclui,
+                            style: FinType.bodyS.copyWith(
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -305,6 +321,8 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
                             onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
                             onLongPress: (linha) =>
                                 LancamentoAcoes.menu(context, l, origem: linha),
+                            onPagar: () =>
+                                LancamentoAcoes.marcarPago(context, l, true, acimaDoFab: true),
                           ),
                       ],
                       chaves: [for (final l in linhas) l.chave],

@@ -11,18 +11,28 @@ function tipos(query) {
   return [query.tipo];
 }
 
+/** Filtro de ?situacao= (aberto | pago); sem o parâmetro, os dois. */
+function situacao(query) {
+  if (query.situacao === undefined) return '';
+  if (query.situacao === 'aberto') return ' AND t.pago = 0';
+  if (query.situacao === 'pago') return ' AND t.pago = 1';
+  throw new HttpError(400, 'situacao deve ser aberto ou pago');
+}
+
 /**
  * GET /lancamentos — extrato paginado de receitas E despesas juntas.
  *
  * Query: ?tipo=receita|despesa, ?month=AAAA-MM, ?from= e ?to= (AAAA-MM-DD),
- *        ?limit= (0 a 1000, padrão 500; 0 = só os totais) e ?offset=.
+ *        ?situacao=aberto|pago, ?limit= (0 a 1000, padrão 500; 0 = só os totais) e ?offset=.
  *
  * Resposta:
  *   itens           a página pedida, do mais recente para o mais antigo,
  *                   cada um com `tipo` ("receita" ou "despesa")
  *   total           quantos lançamentos o filtro tem ao todo
  *   proximo_offset  offset da próxima página, ou null se esta é a última
- *   receitas, despesas, saldo   somas de TODO o filtro (não só da página)
+ *   receitas, despesas, saldo   somas de TODO o filtro (não só da página),
+ *                               incluindo o que está em aberto
+ *   receitas_abertas, despesas_abertas   quanto dessas somas está em aberto
  *   categorias      [{ tipo, categoria, total }] de todo o filtro (só na 1ª página)
  *
  * Os totais são calculados pelo banco, então o app consegue mostrar o resumo
@@ -32,11 +42,13 @@ exports.list = async (req, res) => {
   try {
     const ts = tipos(req.query);
     const filtro = periodo(req.query, 't.date');
+    filtro.sql += situacao(req.query);
     const { limit, offset } = pagina(req.query);
     const base = [req.userId, ...filtro.params];
 
     const somas = Promise.all(ts.map((tipo) => dbAsync.get(
-      `SELECT COUNT(*) AS n, ROUND(COALESCE(SUM(t.amount), 0), 2) AS soma
+      `SELECT COUNT(*) AS n, ROUND(COALESCE(SUM(t.amount), 0), 2) AS soma,
+              ROUND(COALESCE(SUM(CASE WHEN t.pago = 0 THEN t.amount END), 0), 2) AS aberto
        FROM ${TABELAS.get(tipo)} t WHERE t.user_id = ?${filtro.sql}`, base)));
 
     const categorias = offset > 0 ? Promise.resolve(null) : Promise.all(ts.map((tipo) => dbAsync.all(
@@ -60,7 +72,7 @@ exports.list = async (req, res) => {
 
     const [s, cats, linhas] = await Promise.all([somas, categorias, itens]);
     const total = s.reduce((acc, r) => acc + r.n, 0);
-    const soma = (tipo) => (ts.includes(tipo) ? s[ts.indexOf(tipo)].soma : 0);
+    const soma = (tipo, campo = 'soma') => (ts.includes(tipo) ? s[ts.indexOf(tipo)][campo] : 0);
     const receitas = soma('receita');
     const despesas = soma('despesa');
 
@@ -71,6 +83,8 @@ exports.list = async (req, res) => {
       receitas,
       despesas,
       saldo: Math.round((receitas - despesas) * 100) / 100 || 0,
+      receitas_abertas: soma('receita', 'aberto'),
+      despesas_abertas: soma('despesa', 'aberto'),
       ...(cats ? { categorias: cats } : {}),
     });
   } catch (err) {

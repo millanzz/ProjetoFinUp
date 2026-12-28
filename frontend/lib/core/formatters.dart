@@ -118,6 +118,16 @@ class Fmt {
     ];
   }
 
+  /// "Inclui R$ 80,00 a pagar e R$ 50,00 a receber": quanto de um total ainda
+  /// está em aberto (`null` se nada estiver).
+  static String? incluiEmAberto({double aPagar = 0, double aReceber = 0}) {
+    final partes = [
+      if (centavos(aPagar) > 0) '${brl(aPagar)} a pagar',
+      if (centavos(aReceber) > 0) '${brl(aReceber)} a receber',
+    ];
+    return partes.isEmpty ? null : 'Inclui ${partes.join(' e ')}';
+  }
+
   static bool mesmoMes(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month;
 

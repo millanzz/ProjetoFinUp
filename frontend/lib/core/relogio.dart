@@ -7,6 +7,12 @@ class Relogio {
 
   static DateTime Function() agora = DateTime.now;
 
+  /// Hoje, sem a hora.
+  static DateTime get hoje {
+    final d = agora();
+    return DateTime(d.year, d.month, d.day);
+  }
+
   /// Primeiro dia do mês atual.
   static DateTime get inicioDoMes {
     final hoje = agora();

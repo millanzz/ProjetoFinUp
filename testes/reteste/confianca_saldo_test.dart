@@ -232,6 +232,19 @@ void main() {
     expect(find.text('−R\$ 120,00'), findsOneWidget);
   });
 
+  testWidgets('UI-CONF-12 marcar como paga sem conexão: avisa e a conta continua em aberto', (t) async {
+    await LancamentoService.adicionar(LancamentoModel(
+        id: '', titulo: 'Luz', valor: 120, data: DateTime.now(),
+        tipo: TipoLancamento.despesa, categoria: 'Compras', pago: false));
+    await _abrirApp(t);
+    rede = Rede.fora;
+    await tocar(t, find.text('Paguei').first);
+    await esperar(t, find.textContaining('Sem conexão com o servidor'));
+    await assentar(t, 800);
+    expect(find.text('Vence hoje'), findsOneWidget);
+    expect(LancamentoService.emAberto, hasLength(1));
+  });
+
   testWidgets('UI-CONF-09 meta: criar de novo após resposta perdida não duplica', (t) async {
     await _abrirApp(t);
     await _aba(t, 'Metas');

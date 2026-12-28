@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
 import '../services/lancamento_service.dart';
+import '../services/lembrete_service.dart';
 import '../services/meta_service.dart';
 import '../widgets/fin_layout.dart';
 import '../widgets/fin_movimento.dart';
@@ -69,6 +70,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> with Widget
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     LancamentoService.carregarSeDesatualizado().catchError((_) {});
+    // A permissão de notificação pode ter mudado nas configurações.
+    LembreteService.sincronizar();
     if (!MetaService.carregado) MetaService.carregar().then<void>((_) {}, onError: (_) {});
   }
 

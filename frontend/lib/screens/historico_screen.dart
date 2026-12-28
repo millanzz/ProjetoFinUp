@@ -97,18 +97,23 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
     final c = context.fin;
     final consulta = _consulta;
     final List<LancamentoModel> lista;
-    final double entradas, saidas;
+    final double entradas, saidas, aReceber, aPagar;
     final int quantidade;
     if (consulta == null) {
       final agora = Relogio.agora();
       lista = LancamentoService.getAll().where((l) => Fmt.mesmoMes(l.data, agora)).toList();
       entradas = lista.where((l) => l.isReceita).fold<double>(0, (s, l) => s + l.valor);
       saidas = lista.where((l) => !l.isReceita).fold<double>(0, (s, l) => s + l.valor);
+      final abertos = lista.where((l) => !l.pago);
+      aReceber = abertos.where((l) => l.isReceita).fold<double>(0, (s, l) => s + l.valor);
+      aPagar = abertos.where((l) => !l.isReceita).fold<double>(0, (s, l) => s + l.valor);
       quantidade = lista.length;
     } else {
       lista = consulta.itens;
       entradas = consulta.receitas;
       saidas = consulta.despesas;
+      aReceber = consulta.receitasAbertas;
+      aPagar = consulta.despesasAbertas;
       quantidade = consulta.total;
     }
     final erro = consulta != null
@@ -119,6 +124,8 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
     // Sem os dados, um traço: R$ 0,00 pareceria o total de verdade.
     final semTotais = aguardando || erro != null;
     final temMais = consulta != null && consulta.temMais;
+    final inclui =
+        semTotais ? null : Fmt.incluiEmAberto(aPagar: aPagar, aReceber: aReceber);
 
     // Agrupa por dia (a lista já vem do mais recente para o mais antigo).
     final grupos = <DateTime, List<LancamentoModel>>{};
@@ -191,6 +198,8 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
               ),
             ),
             const SizedBox(height: 10),
+            if (inclui != null)
+              Text(inclui, style: FinType.bodyS.copyWith(color: c.textVar)),
             if (consulta != null && LancamentoService.temFuturos) const AvisoFuturos(),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -266,6 +275,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                           onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
                           onLongPress: (linha) =>
                               LancamentoAcoes.menu(context, l, origem: linha),
+                          onPagar: () => LancamentoAcoes.marcarPago(context, l, true),
                         ),
                     ],
                     chaves: [for (final l in e.value) l.chave],

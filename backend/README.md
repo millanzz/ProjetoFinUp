@@ -68,12 +68,14 @@ Limites de tentativas (respondem `429`): 10 logins errados por IP + e-mail e 10 
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| POST | `/` | Criar (aceita `parcelado: true/false`, `parcelas` e `chave_envio`). Ver abaixo |
+| POST | `/` | Criar (aceita `parcelado: true/false`, `parcelas`, `pago` e `chave_envio`). Ver abaixo |
 | GET | `/` | Listar, paginado (inclui `category_name`). Ver abaixo |
 | PUT | `/:id` | Atualizar |
 | DELETE | `/:id` | Deletar |
 
 `amount` aceita no máximo 2 casas decimais. Com `chave_envio` (16 a 64 letras, números ou hífens, uma por lançamento), repetir o mesmo envio não duplica: a API devolve `200` com o que já foi gravado, ou `409` se os dados mudaram desde a primeira tentativa.
+
+`pago` (`true`/`false`) diz se a despesa foi paga ou a receita, recebida; em aberto, `date` é o vencimento. Sem o campo, vale a data: até hoje conta como pago, depois fica em aberto. Num parcelamento, `true` vale para a primeira parcela, as demais seguem a data, e `false` deixa todas em aberto. Para mudar depois: `PUT /:id` com `{ "pago": true }`.
 
 A listagem devolve **no máximo 500 itens por padrão**, do mais recente para o mais antigo. Parâmetros: `?limit=` (0 a 1000), `?offset=`, `?month=AAAA-MM`, `?from=` e `?to=` (AAAA-MM-DD, inclusive). O total do filtro vem no cabeçalho `X-Total-Count` e, se houver mais páginas, o offset da próxima vem em `X-Next-Offset`.
 
@@ -81,10 +83,10 @@ A listagem devolve **no máximo 500 itens por padrão**, do mais recente para o 
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| GET | `/` | Receitas e despesas juntas, paginadas. Mesmos parâmetros da listagem acima, mais `?tipo=receita\|despesa` |
+| GET | `/` | Receitas e despesas juntas, paginadas. Mesmos parâmetros da listagem acima, mais `?tipo=receita\|despesa` e `?situacao=aberto\|pago` |
 | GET | `/meses` | Meses (`AAAA-MM`) que têm lançamentos, do mais recente ao mais antigo |
 
-Resposta de `GET /lancamentos`: `itens` (cada um com `tipo`), `total`, `proximo_offset` (`null` na última página), `receitas`, `despesas`, `saldo` e, na primeira página, `categorias` (`[{ tipo, categoria, total }]`). Os totais são do **período inteiro**, não só da página. Com `limit=0` vêm só os totais.
+Resposta de `GET /lancamentos`: `itens` (cada um com `tipo`), `total`, `proximo_offset` (`null` na última página), `receitas`, `despesas`, `saldo`, `receitas_abertas`, `despesas_abertas` (a parte ainda em aberto) e, na primeira página, `categorias` (`[{ tipo, categoria, total }]`). Os totais são do **período inteiro**, não só da página. Com `limit=0` vêm só os totais.
 
 ### Metas (`/goals`)
 

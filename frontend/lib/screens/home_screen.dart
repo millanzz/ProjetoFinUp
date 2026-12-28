@@ -33,6 +33,10 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _timerSaudacao;
 
+  /// Quantos em aberto aparecem antes de "Ver todos".
+  static const _abertosVisiveis = 4;
+  bool _todosAbertos = false;
+
   @override
   void initState() {
     super.initState();
@@ -111,6 +115,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _irParaAba(int aba) => NavegacaoPrincipal.of(context)?.irParaAba(aba);
 
+  /// Contas a pagar e valores a receber até o fim do mês, com os atrasados
+  /// primeiro. A chave é só desta lista: ao marcar como pago, a linha sai daqui
+  /// e continua em Entradas ou Despesas.
+  Widget _listaAbertos(List<LancamentoModel> abertos) {
+    String chave(LancamentoModel l) => 'aberto-${l.chave}';
+    return ListCard(
+      rows: [
+        for (final l in abertos)
+          LancRow(
+            lancamento: l,
+            onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
+            onLongPress: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
+            onPagar: () => LancamentoAcoes.marcarPago(context, l, true, linha: chave(l)),
+          ),
+      ],
+      chaves: [for (final l in abertos) chave(l)],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -137,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final despesas = doMes.where((l) => !l.isReceita).toList();
     final receitas = doMes.where((l) => l.isReceita).toList();
 
+    final abertos = LancamentoService.emAberto;
     final metas = MetaService.metas;
     final metaDestaque = metas.isEmpty
         ? null
@@ -240,6 +264,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ],
                   ),
+                  if (carregado && abertos.isNotEmpty) ...[
+                    const SizedBox(height: 26),
+                    SectionHead(
+                      title: 'Em aberto',
+                      action: abertos.length <= _abertosVisiveis
+                          ? null
+                          : (_todosAbertos ? 'Ver menos' : 'Ver todos (${abertos.length})'),
+                      onAction: () => setState(() => _todosAbertos = !_todosAbertos),
+                    ),
+                    const SizedBox(height: 10),
+                    _listaAbertos(
+                      _todosAbertos ? abertos : abertos.take(_abertosVisiveis).toList(),
+                    ),
+                  ],
                   if (carregado) ...[
                     const SizedBox(height: 26),
                     SectionHead(

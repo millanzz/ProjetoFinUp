@@ -102,6 +102,8 @@ void main() {
     await tocar(t, find.text('Salvar'));
     await esperar(t, find.text('Senha alterada'));
     // Volta à Início e recarrega: com o token novo, os dados continuam acessíveis
+    await t.drag(find.byType(Scrollable).first, const Offset(0, 1500));
+    await assentar(t, 600);
     await tocar(t, find.byIcon(Icons.arrow_back).first);
     await esperar(t, find.text('Início'));
     expect(await AuthService.restaurarSessao(), isTrue, reason: 'sessão deste aparelho continua válida');

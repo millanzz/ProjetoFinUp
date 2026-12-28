@@ -36,5 +36,6 @@ flutter run
 - Histórico com filtro por período
 - Metas financeiras com aportes e ícones
 - Perfil com edição de dados e troca de senha
+- Lembretes das contas a pagar (Android e iOS): avisos no aparelho, desligados por padrão, com antecedência e horário no Perfil
 
 Detalhes de cada camada nos READMEs em `backend/` e `frontend/`.

@@ -297,9 +297,11 @@ class SheetAction extends StatelessWidget {
           children: [
             Icon(icon, color: cor, size: 22),
             const SizedBox(width: 14),
-            Text(
-              label,
-              style: FinType.bodyL.copyWith(color: cor, fontWeight: FontWeight.w500),
+            Expanded(
+              child: Text(
+                label,
+                style: FinType.bodyL.copyWith(color: cor, fontWeight: FontWeight.w500),
+              ),
             ),
           ],
         ),

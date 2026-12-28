@@ -267,6 +267,7 @@ class CategoriasCard extends StatelessWidget {
 }
 
 /// Linha de lançamento: emblema, descrição, subtítulo e valor colorido.
+/// Em aberto, ganha a situação e o botão de marcar como pago.
 class LancRow extends StatelessWidget {
   final LancamentoModel lancamento;
   final String? subtitulo;
@@ -275,12 +276,16 @@ class LancRow extends StatelessWidget {
   final void Function(BuildContext linha)? onTap;
   final void Function(BuildContext linha)? onLongPress;
 
+  /// Marca como pago com um toque (o botão só aparece se estiver em aberto).
+  final VoidCallback? onPagar;
+
   const LancRow({
     super.key,
     required this.lancamento,
     this.subtitulo,
     this.onTap,
     this.onLongPress,
+    this.onPagar,
   });
 
   @override
@@ -296,48 +301,82 @@ class LancRow extends StatelessWidget {
     final base = subtitulo ?? '${l.categoria ?? 'Sem categoria'} · ${Fmt.dataCurta(l.data)}';
     final sub = parcela == null ? base : '$base · $parcela';
 
+    final situacao = l.rotuloSituacao;
+
+    final linha = Row(
+          children: [
+        Emblem.categoria(l.categoria, size: 42),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l.titulo,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: FinType.bodyL.copyWith(
+                  color: c.text,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: FinType.bodyM.copyWith(color: c.textVar),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '${l.isReceita ? '+' : '−'} ${Fmt.brl(l.valor)}',
+          style: FinType.titleS.copyWith(
+            color: l.isReceita ? c.income : c.expense,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+
     return InkWell(
       onTap: onTap == null ? null : () => onTap!(context),
       onLongPress: onLongPress == null ? null : () => onLongPress!(context),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Emblem.categoria(l.categoria, size: 42),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        padding: EdgeInsets.fromLTRB(16, 12, 16, situacao == null ? 12 : 4),
+        child: situacao == null
+            ? linha
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    l.titulo,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: FinType.bodyL.copyWith(
-                      color: c.text,
-                      fontWeight: FontWeight.w500,
+                  linha,
+                  Padding(
+                    padding: const EdgeInsets.only(left: 56),
+                    // Wrap: com fonte grande o botão desce em vez de estourar.
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          situacao,
+                          style: FinType.labelL.copyWith(
+                            color: l.atrasado ? c.expense : c.textVar,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (onPagar != null)
+                          FinButton.text(
+                            label: l.isReceita ? 'Recebi' : 'Paguei',
+                            icon: Icons.check_circle_outline,
+                            onPressed: onPagar,
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: FinType.bodyM.copyWith(color: c.textVar),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${l.isReceita ? '+' : '−'} ${Fmt.brl(l.valor)}',
-              style: FinType.titleS.copyWith(
-                color: l.isReceita ? c.income : c.expense,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

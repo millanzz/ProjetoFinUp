@@ -28,6 +28,11 @@ class SaldoCard extends StatelessWidget {
     // Arredonda para centavos: evita resíduo de ponto flutuante e "−R$ 0,00" (DEF-01/02)
     final saldo = Fmt.centavos(entradas - saidas);
 
+    double aberto(bool receita) => lancamentosDoMes
+        .where((l) => !l.pago && l.isReceita == receita)
+        .fold<double>(0, (s, l) => s + l.valor);
+    final inclui = Fmt.incluiEmAberto(aPagar: aberto(false), aReceber: aberto(true));
+
     final diasNoMes = DateTime(mes.year, mes.month + 1, 0).day;
     final pontos = <double>[];
     var acumulado = 0.0;
@@ -94,6 +99,13 @@ class SaldoCard extends StatelessWidget {
               ),
             ),
           ),
+          if (inclui != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              inclui,
+              style: FinType.bodyS.copyWith(color: Colors.white.withValues(alpha: 0.85)),
+            ),
+          ],
           const SizedBox(height: 10),
           SizedBox(
             height: 64,

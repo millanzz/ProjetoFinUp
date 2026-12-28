@@ -12,6 +12,7 @@ UI skeuomórfica azul/branco, integrada ao back-end Node.js/Express + SQLite.
 - Histórico com filtros por período (este mês, 3 meses, 6 meses, tudo)
 - Metas financeiras: criação com ícone, aportes e exclusão
 - Perfil: edição de nome/e-mail e alteração de senha
+- Lembretes das contas a pagar (Android e iOS): avisos no aparelho, desligados por padrão, com antecedência e horário no Perfil
 
 ## Como rodar
 

@@ -1,5 +1,6 @@
 const path = require('path');
 const sqlite3 = require('sqlite3').verbose();
+const hoje = require('../utils/hoje');
 
 // Arquivo do banco: DB_PATH no .env (em produção, fora da pasta do código,
 // para sobreviver às atualizações) ou backend/database.db por padrão.
@@ -122,6 +123,10 @@ db.serialize(() => {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_${tabela}_envio
             ON ${tabela}(user_id, chave_envio, COALESCE(parcela_numero, 0))
             WHERE chave_envio IS NOT NULL`);
+    // Situação: 1 = pago (ou recebido), 0 = em aberto. Em aberto, `date` é o
+    // vencimento. Quem já existia antes da coluna: até hoje, pago; depois, em aberto.
+    db.run(`ALTER TABLE ${tabela} ADD COLUMN pago INTEGER`, () => {});
+    db.run(`UPDATE ${tabela} SET pago = (date <= ?) WHERE pago IS NULL`, [hoje()]);
   }
 
   // Metas e aportes também não se repetem quando o app reenvia (chave_envio).
@@ -167,13 +172,18 @@ db.serialize(() => {
   // Índices (DEF-06/07): sem eles toda consulta lia a tabela inteira, de todos
   // os usuários, e um usuário com poucos dados ficava lento num banco grande.
   // IF NOT EXISTS: criados uma vez; bancos antigos ganham os índices ao subir.
-  // Índices "cobrindo" (com category_id e amount): o resumo soma direto do
+  // Índices "cobrindo" (com category_id, amount e pago): o resumo soma direto do
   // índice, sem ler cada linha da tabela. Um índice só por (user_id, date)
   // deixava o resumo mais lento para quem tem dezenas de milhares de lançamentos.
   db.run(`DROP INDEX IF EXISTS idx_incomes_user_date`);
   db.run(`DROP INDEX IF EXISTS idx_expenses_user_date`);
-  db.run(`CREATE INDEX IF NOT EXISTS idx_incomes_user_resumo ON incomes(user_id, date, category_id, amount)`);
-  db.run(`CREATE INDEX IF NOT EXISTS idx_expenses_user_resumo ON expenses(user_id, date, category_id, amount)`);
+  db.run(`DROP INDEX IF EXISTS idx_incomes_user_resumo`);
+  db.run(`DROP INDEX IF EXISTS idx_expenses_user_resumo`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_incomes_user_situacao ON incomes(user_id, date, category_id, amount, pago)`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_expenses_user_situacao ON expenses(user_id, date, category_id, amount, pago)`);
+  // Só os em aberto: poucos por pessoa, buscados a cada abertura do app.
+  db.run(`CREATE INDEX IF NOT EXISTS idx_incomes_abertos ON incomes(user_id, date) WHERE pago = 0`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_expenses_abertos ON expenses(user_id, date) WHERE pago = 0`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_incomes_category ON incomes(category_id)`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category_id)`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_incomes_grupo ON incomes(parcela_grupo)`);

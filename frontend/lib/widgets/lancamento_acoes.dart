@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
@@ -6,6 +7,7 @@ import '../core/movimento.dart';
 import '../core/transicoes.dart';
 import '../models/lancamento_model.dart';
 import '../screens/lancamento_form_screen.dart';
+import '../services/api_client.dart';
 import '../services/lancamento_service.dart';
 import 'fin_controls.dart';
 import 'fin_feedback.dart';
@@ -78,6 +80,44 @@ class LancamentoAcoes {
     }
   }
 
+  /// Lançamentos com a situação sendo gravada: ignora o segundo toque.
+  static final _marcando = <String>{};
+
+  /// Marca como pago (ou volta para em aberto), com "Desfazer". [linha] é a
+  /// chave da linha que deve sair da lista, quando ela só mostra os em aberto.
+  static Future<void> marcarPago(
+    BuildContext context,
+    LancamentoModel l,
+    bool pago, {
+    String? linha,
+    bool acimaDoFab = false,
+  }) async {
+    if (!_marcando.add(l.chave)) return;
+    try {
+      Future<void> gravar() => LancamentoService.marcarPago(l, pago);
+      HapticFeedback.mediumImpact();
+      await (linha == null ? gravar() : ListasVivas.retirar(context, [linha], gravar));
+      if (!context.mounted) return;
+      showFinSnack(
+        context,
+        pago ? 'Marcada como ${l.textoPago}' : 'Voltou para em aberto',
+        acao: 'Desfazer',
+        acimaDoFab: acimaDoFab,
+        onAcao: () async {
+          try {
+            await LancamentoService.marcarPago(l, !pago);
+          } catch (_) {
+            if (context.mounted) showFinSnack(context, 'Não foi possível desfazer.', erro: true);
+          }
+        },
+      );
+    } on ApiException catch (e) {
+      if (context.mounted) showFinSnack(context, e.message, erro: true, acimaDoFab: acimaDoFab);
+    } finally {
+      _marcando.remove(l.chave);
+    }
+  }
+
   static Future<void> excluir(BuildContext context, LancamentoModel l) async {
     if (l.isParcela) return _excluirParcela(context, l);
 
@@ -144,7 +184,7 @@ class LancamentoAcoes {
     }
   }
 
-  /// Folha com Editar / Excluir.
+  /// Folha com Marcar como paga / Editar / Excluir.
   static Future<void> menu(BuildContext context, LancamentoModel l, {BuildContext? origem}) {
     return showFinSheet<void>(
       context: context,
@@ -180,6 +220,17 @@ class LancamentoAcoes {
             EmSequencia(
               indice: 0,
               child: SheetAction(
+                icon: l.pago ? Icons.undo : Icons.check_circle_outline,
+                label: l.pago ? 'Voltar para em aberto' : 'Marcar como ${l.textoPago}',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  marcarPago(context, l, !l.pago);
+                },
+              ),
+            ),
+            EmSequencia(
+              indice: 1,
+              child: SheetAction(
                 icon: Icons.edit,
                 label: 'Editar lançamento',
                 onTap: () {
@@ -189,7 +240,7 @@ class LancamentoAcoes {
               ),
             ),
             EmSequencia(
-              indice: 1,
+              indice: 2,
               child: SheetAction(
                 icon: Icons.delete_outline,
                 label: 'Excluir lançamento',

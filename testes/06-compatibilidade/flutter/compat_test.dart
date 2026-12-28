@@ -234,9 +234,9 @@ Future<void> visitarPerfil(WidgetTester t, Perfil p, {bool soFormularios = false
   expect(falhas, isEmpty, reason: '${p.id} ${p.nome}');
 }
 
-LancamentoModel _l(String t, double v, int dia, TipoLancamento tipo, String cat) {
+LancamentoModel _l(String t, double v, int dia, TipoLancamento tipo, String cat, {bool pago = true}) {
   final h = DateTime.now();
-  return LancamentoModel(titulo: t, valor: v, data: DateTime(h.year, h.month, dia), tipo: tipo, categoria: cat);
+  return LancamentoModel(titulo: t, valor: v, data: DateTime(h.year, h.month, dia), tipo: tipo, categoria: cat, pago: pago);
 }
 
 void main() {
@@ -259,6 +259,8 @@ void main() {
       _l('Farmácia', 187.9, 6, d, 'Saúde'),
       _l('Streaming', 55.9, 1, d, 'Assinaturas'),
       _l('IPVA', 2875.4, 7, d, 'Impostos'),
+      _l('Condomínio do prédio e taxa extra de reforma', 1249.9, 1, d, 'Moradia', pago: false),
+      _l('Reembolso da viagem de trabalho', 12480.35, 28, r, 'Outros', pago: false),
     ]) {
       await LancamentoService.adicionar(l);
     }

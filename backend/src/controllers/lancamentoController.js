@@ -17,6 +17,7 @@ const {
   novoGrupo,
 } = require('../utils/parcelas');
 const { periodo, pagina } = require('../utils/paginacao');
+const hoje = require('../utils/hoje');
 
 /** Valor positivo e sem frações de centavo (que fariam a soma não bater com a lista). */
 function validarValor(amount) {
@@ -29,6 +30,20 @@ function validarValor(amount) {
 }
 
 const emCentavos = (v) => Math.round(v * 100);
+
+function validarPago(pago) {
+  if (typeof pago !== 'boolean') throw new HttpError(400, 'pago deve ser true ou false');
+}
+
+/**
+ * Situação (1 pago, 0 em aberto) de cada data de um lançamento ou parcelamento.
+ * `pago` vale para a primeira; as demais parcelas só contam como pagas se já
+ * venceram. Sem `pago`, tudo segue a data. Com `false`, tudo fica em aberto.
+ */
+function situacoes(datas, pago) {
+  const dia = hoje();
+  return datas.map((d, i) => (pago !== false && (d <= dia || (i === 0 && pago === true)) ? 1 : 0));
+}
 
 /**
  * Fábrica dos controllers de receitas (/incomes) e despesas (/expenses).
@@ -67,12 +82,13 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
    * criação, mas com status 200. Se os dados mudaram desde a primeira tentativa,
    * recusa (409): gravar duplicaria, e ignorar perderia a alteração sem avisar.
    */
-  function responderRepetido(res, linhas, { amount, description, date, categoryId, n }) {
+  function responderRepetido(res, linhas, { amount, description, date, categoryId, n, pagos }) {
     const [primeira] = linhas;
     const total = linhas.reduce((s, l) => s + emCentavos(l.amount), 0);
     const igual = total === emCentavos(amount)
       && linhas.length === n
       && primeira.date === date
+      && primeira.pago === pagos[0]
       && primeira.category_id === categoryId
       && (primeira.description || null) === (description || null);
     if (!igual) {
@@ -86,7 +102,7 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
       ...primeira,
       valor_total: amount,
       parcelas: linhas.map((l) => ({
-        id: l.id, amount: l.amount, date: l.date, parcela_numero: l.parcela_numero,
+        id: l.id, amount: l.amount, date: l.date, parcela_numero: l.parcela_numero, pago: l.pago,
       })),
     });
   }
@@ -100,19 +116,18 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
    * na conexão única compartilhada por todas as requisições, e compras
    * parceladas simultâneas falhavam com erro 500 (DEF-16).
    */
-  async function criarParcelado(req, res, { amount, description, date, categoryId, n, chave }) {
+  async function criarParcelado(req, res, { amount, description, datas, categoryId, n, chave, pagos }) {
     const grupo = novoGrupo();
     const valores = dividirValor(amount, n);
-    const datas = datasParcelas(date, n);
 
-    const linhas = valores.map(() => '(?, ?, ?, ?, 1, ?, ?, ?, ?, ?)').join(', ');
+    const linhas = valores.map(() => '(?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)').join(', ');
     const params = valores.flatMap((v, i) => [
-      v, description || null, datas[i], categoryId, req.userId, grupo, i + 1, n, chave,
+      v, description || null, datas[i], categoryId, req.userId, grupo, i + 1, n, chave, pagos[i],
     ]);
     await dbAsync.run(
       `INSERT INTO ${table}
          (amount, description, date, category_id, parcelado, user_id,
-          parcela_grupo, parcela_numero, parcela_total, chave_envio)
+          parcela_grupo, parcela_numero, parcela_total, chave_envio, pago)
        VALUES ${linhas}`,
       params
     );
@@ -121,7 +136,7 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
       [grupo]
     );
     const criadas = ids.map((r, i) => ({
-      id: r.id, amount: valores[i], date: datas[i], parcela_numero: r.parcela_numero,
+      id: r.id, amount: valores[i], date: datas[i], parcela_numero: r.parcela_numero, pago: pagos[i],
     }));
 
     res.status(201).json({
@@ -139,16 +154,19 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
 
   // POST /
   // Campo opcional `parcelas` (2 a 48): divide `amount` em parcelas mensais.
+  // Campo opcional `pago` (true/false): sem ele, vale a data (até hoje = pago).
   // Campo opcional `chave_envio`: repetir o mesmo envio não grava de novo.
   async function create(req, res) {
     try {
       const { amount, description, date, category_id, parcelado, parcelas } = req.body;
+      const pago = req.body.pago ?? undefined;
 
       if (amount === undefined || amount === null || !date) {
         throw new HttpError(400, 'amount e date são obrigatórios');
       }
       validarValor(amount);
       const chave = lerChaveEnvio(req.body);
+      if (pago !== undefined) validarPago(pago);
       if (!isValidDate(date)) {
         throw new HttpError(400, 'date deve estar no formato AAAA-MM-DD');
       }
@@ -169,7 +187,10 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
       const categoryId = await resolveCategory(category_id, req.userId);
 
       const n = Number.isInteger(parcelas) && parcelas >= MIN_PARCELAS ? parcelas : 1;
-      const envio = { amount, description, date, categoryId, n, chave };
+      const datas = n > 1 ? datasParcelas(date, n) : [date];
+      const envio = {
+        amount, description, date, datas, categoryId, n, chave, pagos: situacoes(datas, pago),
+      };
 
       if (chave) {
         const linhas = await buscarEnvio(chave, req.userId);
@@ -189,11 +210,11 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
     }
   }
 
-  async function criarSimples(req, res, { amount, description, date, categoryId, chave }, parcelado) {
+  async function criarSimples(req, res, { amount, description, date, categoryId, chave, pagos }, parcelado) {
     const { lastID } = await dbAsync.run(
-      `INSERT INTO ${table} (amount, description, date, category_id, parcelado, user_id, chave_envio)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [amount, description || null, date, categoryId, parcelado ? 1 : 0, req.userId, chave]
+      `INSERT INTO ${table} (amount, description, date, category_id, parcelado, user_id, chave_envio, pago)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [amount, description || null, date, categoryId, parcelado ? 1 : 0, req.userId, chave, pagos[0]]
     );
 
     res.status(201).json({
@@ -203,6 +224,7 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
       date,
       category_id: categoryId,
       parcelado: parcelado ? 1 : 0,
+      pago: pagos[0],
       user_id: req.userId,
     });
   }
@@ -247,7 +269,7 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
   async function update(req, res) {
     try {
       const { id } = req.params;
-      const { amount, description, date, category_id, parcelado } = req.body;
+      const { amount, description, date, category_id, parcelado, pago } = req.body;
 
       const fields = [];
       const params = [];
@@ -278,6 +300,11 @@ module.exports = function lancamentoController({ table, type, categoryRequired, 
       if (parcelado !== undefined) {
         fields.push('parcelado = ?');
         params.push(parcelado ? 1 : 0);
+      }
+      if (pago !== undefined) {
+        validarPago(pago);
+        fields.push('pago = ?');
+        params.push(pago ? 1 : 0);
       }
 
       if (fields.length === 0) {

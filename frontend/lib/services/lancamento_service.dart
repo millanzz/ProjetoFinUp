@@ -31,6 +31,9 @@ class LancamentoService {
   static const tamanhoPaginaJanela = 1000;
 
   static List<LancamentoModel> _lancamentos = [];
+
+  /// Em aberto de meses anteriores, que ficam fora da janela recente.
+  static List<LancamentoModel> _abertosAntigos = [];
   static bool _carregado = false;
   static DateTime? _carregadoEm;
   static DateTime _desde = Relogio.inicioDoMes;
@@ -77,6 +80,16 @@ class LancamentoService {
   static List<LancamentoModel> getDespesas() =>
       _lancamentos.where((l) => !l.isReceita).toList();
 
+  /// Em aberto até o fim deste mês, inclusive os atrasados de meses anteriores,
+  /// do vencimento mais antigo para o mais recente.
+  static List<LancamentoModel> get emAberto {
+    final fim = Relogio.fimDoMes;
+    return [
+      ..._abertosAntigos,
+      ..._lancamentos.where((l) => !l.pago && !l.data.isAfter(fim)),
+    ]..sort((a, b) => a.data.compareTo(b.data));
+  }
+
   /// Meses (dia 1) que têm algum lançamento, do mais recente ao mais antigo.
   static List<DateTime> get meses => List.unmodifiable(_meses);
 
@@ -117,32 +130,39 @@ class LancamentoService {
 
   static Future<void> _carregar() async {
     final desde = Relogio.inicioDoMes;
-    final rota = '/lancamentos?from=${dia(desde)}&limit=$tamanhoPaginaJanela';
-    final resultados = await Future.wait([
-      ApiClient.get('$rota&offset=0'),
+    final vespera = DateTime(desde.year, desde.month, 0);
+    final [itens as List<LancamentoModel>, abertos as List<LancamentoModel>, resumo, meses] =
+        await Future.wait<dynamic>([
+      _todasAsPaginas('from=${dia(desde)}'),
+      _todasAsPaginas('situacao=aberto&to=${dia(vespera)}'),
       ApiClient.get('/lancamentos?limit=0'),
       ApiClient.get('/lancamentos/meses'),
     ]);
 
-    final itens = <LancamentoModel>[];
-    var pagina = resultados[0] as Map;
-    while (true) {
-      itens.addAll((pagina['itens'] as List).map((m) => doExtrato(m as Map)));
-      final proximo = pagina['proximo_offset'];
-      if (proximo == null) break;
-      pagina = await ApiClient.get('$rota&offset=$proximo') as Map;
-    }
-
     _desde = desde;
     _lancamentos = itens..sort((a, b) => b.data.compareTo(a.data));
-    _aplicarResumo(resultados[1] as Map);
+    _abertosAntigos = abertos;
+    _aplicarResumo(resumo as Map);
     _meses = [
-      for (final m in resultados[2] as List) DateTime.parse('$m-01'),
+      for (final m in meses as List) DateTime.parse('$m-01'),
     ];
 
     _carregado = true;
     _carregadoEm = DateTime.now();
     _notificar();
+  }
+
+  static Future<List<LancamentoModel>> _todasAsPaginas(String filtro) async {
+    final itens = <LancamentoModel>[];
+    Object? offset = 0;
+    while (offset != null) {
+      final pagina = await ApiClient.get(
+        '/lancamentos?$filtro&limit=$tamanhoPaginaJanela&offset=$offset',
+      ) as Map;
+      itens.addAll((pagina['itens'] as List).map((m) => doExtrato(m as Map)));
+      offset = pagina['proximo_offset'];
+    }
+    return itens;
   }
 
   static void _aplicarResumo(Map r) {
@@ -242,6 +262,7 @@ class LancamentoService {
             tipo: lancamento.tipo,
             categoria: categoria,
             parcelado: true,
+            pago: p['pago'] != 0,
             parcelaGrupo: grupo,
             parcelaNumero: (p['parcela_numero'] as num).toInt(),
             parcelaTotal: total,
@@ -262,6 +283,7 @@ class LancamentoService {
       tipo: lancamento.tipo,
       categoria: categoria,
       parcelado: lancamento.parcelado,
+      pago: lancamento.pago,
     );
 
     ListasVivas.marcarNovos([criado.chave]);
@@ -272,13 +294,20 @@ class LancamentoService {
   }
 
   /// Um envio repetido devolve o que já estava gravado, e uma recarga pode tê-lo
-  /// trazido antes: troca pela chave em vez de somar.
+  /// trazido antes: troca pela chave em vez de somar. O que está fora da janela
+  /// só fica no aparelho se estiver em aberto.
   static void _incluirNoCache(List<LancamentoModel> novos) {
     final chaves = {for (final l in novos) l.chave};
+    _tirarDoCache((l) => chaves.contains(l.chave));
     _lancamentos
-      ..removeWhere((l) => chaves.contains(l.chave))
       ..addAll(novos.where(_naJanela))
       ..sort((a, b) => b.data.compareTo(a.data));
+    _abertosAntigos.addAll(novos.where((l) => !_naJanela(l) && !l.pago));
+  }
+
+  static void _tirarDoCache(bool Function(LancamentoModel) teste) {
+    _lancamentos.removeWhere(teste);
+    _abertosAntigos.removeWhere(teste);
   }
 
   /// O que está no cache pode não refletir o servidor (ex.: um envio sem
@@ -312,21 +341,27 @@ class LancamentoService {
       tipo: lancamento.tipo,
       categoria: lancamento.categoria ?? (lancamento.isReceita ? null : 'Outros'),
       parcelado: lancamento.parcelado,
+      pago: lancamento.pago,
       parcelaGrupo: lancamento.parcelaGrupo,
       parcelaNumero: lancamento.parcelaNumero,
       parcelaTotal: lancamento.parcelaTotal,
     );
 
-    final indice = _lancamentos.indexWhere(
-      (l) => l.id == lancamento.id && l.tipo == lancamento.tipo,
-    );
-
     // A data pode ter mudado: o lançamento entra, continua ou sai da janela.
-    if (indice >= 0) _lancamentos.removeAt(indice);
-    if (_naJanela(atualizado)) _lancamentos.add(atualizado);
-
-    _lancamentos.sort((a, b) => b.data.compareTo(a.data));
+    _incluirNoCache([atualizado]);
     await _atualizarResumo([atualizado.data]);
+    _notificar();
+  }
+
+  /// Marca como pago (ou recebido), ou volta para em aberto. Só a situação é
+  /// enviada, então repetir ou editar em outro aparelho não perde nada.
+  static Future<void> marcarPago(LancamentoModel lancamento, bool pago) async {
+    final base = lancamento.isReceita ? '/incomes' : '/expenses';
+    await ApiClient.put('$base/${lancamento.id}', {'pago': pago});
+    final atualizado = lancamento.comSituacao(pago);
+    final i = _lancamentos.indexWhere((l) => l.chave == lancamento.chave);
+    // No mesmo lugar: a linha não pula de posição ao ser marcada.
+    i >= 0 ? _lancamentos[i] = atualizado : _incluirNoCache([atualizado]);
     _notificar();
   }
 
@@ -338,9 +373,7 @@ class LancamentoService {
 
     await ApiClient.delete(rota);
 
-    _lancamentos.removeWhere(
-      (l) => l.id == lancamento.id && l.tipo == lancamento.tipo,
-    );
+    _tirarDoCache((l) => l.chave == lancamento.chave);
     await _atualizarResumo(const []);
     _notificar();
   }
@@ -356,9 +389,7 @@ class LancamentoService {
     final base = lancamento.isReceita ? '/incomes' : '/expenses';
     final dados = await ApiClient.delete('$base/grupo/${Uri.encodeComponent(grupo)}');
 
-    _lancamentos.removeWhere(
-      (l) => l.parcelaGrupo == grupo && l.tipo == lancamento.tipo,
-    );
+    _tirarDoCache((l) => l.parcelaGrupo == grupo && l.tipo == lancamento.tipo);
     await _atualizarResumo(const []);
     _notificar();
     return (dados is Map && dados['removidas'] is num)
@@ -368,6 +399,7 @@ class LancamentoService {
 
   static void limpar() {
     _lancamentos = [];
+    _abertosAntigos = [];
     _carregado = false;
     _carregadoEm = null;
     _totalReceitas = 0;

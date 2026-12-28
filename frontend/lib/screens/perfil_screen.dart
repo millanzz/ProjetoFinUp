@@ -7,6 +7,7 @@ import '../core/theme_controller.dart';
 import '../core/transicoes.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
+import '../services/lembrete_service.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
 import '../widgets/fin_layout.dart';
@@ -153,6 +154,111 @@ class _PerfilScreenState extends State<PerfilScreen> {
     if (ok == true && mounted) showFinSnack(context, 'Senha alterada');
   }
 
+  // ── Lembretes ────────────────────────────────────────────────
+
+  Future<void> _alternarLembretes(bool ligar) async {
+    try {
+      if (!ligar) return await LembreteService.desativar();
+      if (await LembreteService.ativar() || !mounted) return;
+      showFinSnack(
+        context,
+        'As notificações do FinUp estão bloqueadas no aparelho.',
+        erro: true,
+        acao: 'Permitir',
+        onAcao: _abrirPermissao,
+      );
+    } catch (_) {
+      if (mounted) showFinSnack(context, 'Não foi possível alterar os lembretes.', erro: true);
+    }
+  }
+
+  Future<void> _abrirPermissao() async {
+    try {
+      await LembreteService.notificador.abrirConfiguracoes();
+    } catch (_) {
+      if (mounted) {
+        showFinSnack(context, 'Abra as configurações do aparelho e permita as notificações do FinUp.', erro: true);
+      }
+    }
+  }
+
+  static String _textoAntecedencia(int dias) => switch (dias) {
+        0 => 'No dia do vencimento',
+        1 => '1 dia antes e no dia',
+        _ => '$dias dias antes e no dia',
+      };
+
+  static String _textoHora(int h) => '${h.toString().padLeft(2, '0')}:00';
+
+  /// Folha para escolher uma das [opcoes].
+  Future<void> _escolher(
+    String titulo,
+    List<int> opcoes,
+    int atual,
+    String Function(int) texto,
+    Future<void> Function(int) definir,
+  ) async {
+    final escolha = await showFinSheet<int>(
+      context: context,
+      builder: (ctx, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(titulo, style: FinType.titleM.copyWith(color: ctx.fin.text)),
+          const SizedBox(height: 12),
+          for (final o in opcoes)
+            SheetAction(
+              icon: o == atual ? Icons.radio_button_checked : Icons.radio_button_off,
+              label: texto(o),
+              onTap: () => Navigator.pop(ctx, o),
+            ),
+        ],
+      ),
+    );
+    if (escolha != null) await definir(escolha);
+  }
+
+  List<Widget> _lembretes(FinColors c) {
+    final l = LembreteService.config.value;
+    final bloqueado = l.ativo && LembreteService.bloqueado.value;
+    return [
+      _titulo(c, 'Lembretes'),
+      ListCard(
+        inset: 68,
+        rows: [
+          _Opcao(
+            estilo: const EmblemaStyle(
+                Icons.notifications, Color(0xffFFC98A), Color(0xffE0872F)),
+            titulo: 'Lembrar de contas a pagar',
+            subtitulo: bloqueado
+                ? 'Bloqueado no aparelho. Toque para permitir.'
+                : (l.ativo ? 'Ativado' : 'Desativado'),
+            onTap: bloqueado ? _abrirPermissao : () => _alternarLembretes(!l.ativo),
+            trailing: FinSwitch(value: l.ativo, onChanged: _alternarLembretes),
+          ),
+          if (l.ativo) ...[
+            _Opcao(
+              estilo: const EmblemaStyle(
+                  Icons.event, Color(0xff8DB7FF), Color(0xff2F66E0)),
+              titulo: 'Quando avisar',
+              subtitulo: _textoAntecedencia(l.antecedencia),
+              onTap: () => _escolher('Quando avisar', LembreteService.antecedencias,
+                  l.antecedencia, _textoAntecedencia, LembreteService.definirAntecedencia),
+            ),
+            _Opcao(
+              estilo: const EmblemaStyle(
+                  Icons.schedule, Color(0xffC6A2FF), Color(0xff7B4FE0)),
+              titulo: 'Horário',
+              subtitulo: 'Por volta das ${_textoHora(l.hora)}',
+              onTap: () => _escolher('Horário', LembreteService.horas, l.hora,
+                  _textoHora, LembreteService.definirHora),
+            ),
+          ],
+        ],
+      ),
+      const SizedBox(height: 22),
+    ];
+  }
+
   // ── Sobre ────────────────────────────────────────────────────
 
   void _abrirSobre() {
@@ -255,7 +361,12 @@ class _PerfilScreenState extends State<PerfilScreen> {
 
     return FinScaffold(
       body: ListenableBuilder(
-        listenable: Listenable.merge([AuthService.usuarioRevisao, ThemeController.mode]),
+        listenable: Listenable.merge([
+          AuthService.usuarioRevisao,
+          ThemeController.mode,
+          LembreteService.config,
+          LembreteService.bloqueado,
+        ]),
         builder: (context, _) {
           final escuro = ThemeController.mode.value == ThemeMode.system
               ? MediaQuery.platformBrightnessOf(context) == Brightness.dark
@@ -322,6 +433,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
                       ],
                     ),
                     const SizedBox(height: 22),
+                    if (LembreteService.suportado) ..._lembretes(c),
                     _titulo(c, 'Aparência'),
                     ListCard(
                       inset: 68,

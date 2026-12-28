@@ -62,6 +62,7 @@ void main() {
     expect(LancamentoService.getAll(), isEmpty, reason: 'nada do mês atual: o aparelho não guarda os antigos');
 
     await tocar(t, find.text('Histórico').last);
+    await esperar(t, find.text('Tudo'));
     await tocar(t, find.text('Tudo'));
     await esperar(t, find.text('289 lançamentos'));
     expect(find.text('− ${Fmt.brl((resumo['despesas'] as num).toDouble())}'), findsOneWidget,
@@ -69,12 +70,16 @@ void main() {
     await _capturar(t, 'UI-PAG-01a-historico-tudo');
 
     // Rola até o fim: as páginas 2 e 3 vêm sob demanda, até a despesa mais antiga
-    var paginas = 0;
+    // Olha todos os quadros: com a API local, o indicador dura poucos milissegundos.
+    var paginas = 0, olhando = true;
+    t.binding.addPersistentFrameCallback((_) {
+      if (olhando && find.byType(CarregandoMais, skipOffstage: false).evaluate().isNotEmpty) paginas++;
+    });
     for (var i = 0; i < 400 && find.text('A mais antiga').evaluate().isEmpty; i++) {
-      if (find.byType(CarregandoMais).evaluate().isNotEmpty) paginas++;
       await t.drag(find.byType(Scrollable).first, const Offset(0, -700), warnIfMissed: false);
       await t.pump(const Duration(milliseconds: 60));
     }
+    olhando = false;
     expect(find.text('A mais antiga'), findsOneWidget);
     expect(paginas, greaterThan(0), reason: 'o indicador de "carregando mais" apareceu');
     await _capturar(t, 'UI-PAG-01b-historico-fim-da-lista');

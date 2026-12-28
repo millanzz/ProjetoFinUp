@@ -6,6 +6,7 @@ import '../core/categorias.dart';
 import '../core/chave_envio.dart';
 import '../core/formatters.dart';
 import '../core/movimento.dart';
+import '../core/relogio.dart';
 import '../core/transicoes.dart';
 import '../models/lancamento_model.dart';
 import '../services/api_client.dart';
@@ -51,9 +52,14 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
   final _valorController = TextEditingController();
 
   String? _categoria;
-  DateTime _data = DateTime.now();
+  DateTime _data = Relogio.hoje;
   bool _parcelado = false;
   int _parcelas = 2;
+
+  /// O que a pessoa escolheu; enquanto não escolher, segue a data: até hoje já
+  /// foi pago, depois de hoje ainda vai vencer.
+  bool? _pagoEscolhido;
+  bool get _pago => _pagoEscolhido ?? !_data.isAfter(Relogio.hoje);
 
   static const _minParcelas = 2;
   static const _maxParcelas = 48;
@@ -100,6 +106,7 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
       _categoria = l.categoria;
       _data = l.data;
       _parcelado = l.parcelado;
+      _pagoEscolhido = l.pago;
     }
     // Atualiza a prévia "12x de R$ ..." enquanto o valor é digitado.
     _valorController.addListener(() {
@@ -164,6 +171,7 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
         tipo: widget.tipo,
         categoria: _categoria,
         parcelado: _parcelado,
+        pago: _pago,
         parcelaGrupo: original?.parcelaGrupo,
         parcelaNumero: original?.parcelaNumero,
         parcelaTotal: original?.parcelaTotal,
@@ -184,10 +192,16 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
       }
     } on ApiException catch (e) {
       if (e.podeTerGravado) LancamentoService.marcarDesatualizado();
-      if (mounted) showFinSnack(context, e.message, erro: true);
+      // Acima do botão de salvar, para dar para tentar de novo na hora.
+      if (mounted) showFinSnack(context, e.message, erro: true, acimaDoFab: true);
     } catch (_) {
       if (mounted) {
-        showFinSnack(context, 'Não foi possível salvar. Verifique sua conexão.', erro: true);
+        showFinSnack(
+          context,
+          'Não foi possível salvar. Verifique sua conexão.',
+          erro: true,
+          acimaDoFab: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _carregando = false);
@@ -200,6 +214,65 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
     HapticFeedback.mediumImpact();
     setState(() => _concluido = true);
     await Future<void>.delayed(Movimento.de(context, Movimento.verConfirmacao));
+  }
+
+  /// Linha com ícone, título, explicação e interruptor. Tocar nela inteira vale.
+  Widget _linhaInterruptor(
+    BuildContext context, {
+    required IconData icon,
+    required String titulo,
+    required String explicacao,
+    required bool valor,
+    required ValueChanged<bool> aoMudar,
+  }) {
+    final c = context.fin;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => aoMudar(!valor),
+      child: Row(
+        children: [
+          Icon(icon, size: 22, color: c.textVar),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titulo,
+                  style: FinType.bodyL.copyWith(color: c.text, fontWeight: FontWeight.w500),
+                ),
+                Text(explicacao, style: FinType.bodyM.copyWith(color: c.textVar)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FinSwitch(value: valor, onChanged: aoMudar),
+        ],
+      ),
+    );
+  }
+
+  /// Card "Já foi paga" / "Já foi recebida".
+  Widget _cardSituacao(BuildContext context) {
+    final parcelando = _parcelado && !_isEdicao;
+    final feita = _isReceita ? 'recebida' : 'paga';
+    return FinSurface.convex(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: _linhaInterruptor(
+        context,
+        icon: Icons.check_circle_outline,
+        titulo: parcelando ? '1ª parcela já foi $feita' : 'Já foi $feita',
+        explicacao: _pago
+            ? (parcelando
+                ? 'As que ainda vão vencer ficam em aberto'
+                : 'Desligue se ainda está em aberto')
+            : (parcelando
+                ? 'Todas ficam em aberto até você marcar'
+                : 'Fica em aberto até você marcar'),
+        valor: _pago,
+        aoMudar: (v) => setState(() => _pagoEscolhido = v),
+      ),
+    );
   }
 
   /// Card "Compra parcelada": no cadastro tem o interruptor e o número de
@@ -245,35 +318,13 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _parcelado = !_parcelado),
-            child: Row(
-              children: [
-                Icon(Icons.repeat, size: 22, color: c.textVar),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _isReceita ? 'Receita parcelada' : 'Compra parcelada',
-                        style: FinType.bodyL.copyWith(color: c.text, fontWeight: FontWeight.w500),
-                      ),
-                      Text(
-                        'Divide o valor em parcelas mensais',
-                        style: FinType.bodyM.copyWith(color: c.textVar),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FinSwitch(
-                  value: _parcelado,
-                  onChanged: (v) => setState(() => _parcelado = v),
-                ),
-              ],
-            ),
+          _linhaInterruptor(
+            context,
+            icon: Icons.repeat,
+            titulo: _isReceita ? 'Receita parcelada' : 'Compra parcelada',
+            explicacao: 'Divide o valor em parcelas mensais',
+            valor: _parcelado,
+            aoMudar: (v) => setState(() => _parcelado = v),
           ),
           AnimatedSize(
             duration: Movimento.de(context, const Duration(milliseconds: 300)),
@@ -459,12 +510,14 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
                   ),
                   const SizedBox(height: 22),
                   FinPickerField(
-                    label: 'Data',
+                    label: _pago ? 'Data' : 'Vencimento',
                     value: Fmt.dataCurta(_data),
                     icon: Icons.calendar_today,
                     onTap: _selecionarData,
                   ),
                   const SizedBox(height: 18),
+                  _cardSituacao(context),
+                  const SizedBox(height: 14),
                   _cardParcelamento(context),
                   const SizedBox(height: 26),
                   FinButton(

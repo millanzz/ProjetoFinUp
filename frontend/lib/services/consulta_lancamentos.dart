@@ -51,6 +51,10 @@ class ConsultaLancamentos extends ChangeNotifier {
   double receitas = 0;
   double despesas = 0;
 
+  /// Quanto de [receitas] e [despesas] ainda está em aberto.
+  double receitasAbertas = 0;
+  double despesasAbertas = 0;
+
   /// Soma por categoria do período inteiro (receitas e despesas separadas).
   Map<String, double> categoriasReceita = const {};
   Map<String, double> categoriasDespesa = const {};
@@ -85,6 +89,8 @@ class ConsultaLancamentos extends ChangeNotifier {
         total = (r['total'] as num).toInt();
         receitas = Fmt.centavos((r['receitas'] as num).toDouble());
         despesas = Fmt.centavos((r['despesas'] as num).toDouble());
+        receitasAbertas = (r['receitas_abertas'] as num).toDouble();
+        despesasAbertas = (r['despesas_abertas'] as num).toDouble();
         final rec = <String, double>{}, des = <String, double>{};
         for (final c in (r['categorias'] as List? ?? const [])) {
           final nome = c['categoria'] == 'Sem categoria' ? 'Outros' : c['categoria'].toString();
