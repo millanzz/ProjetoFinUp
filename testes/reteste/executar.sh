@@ -58,6 +58,9 @@ echo "exit cartoes-telas: $?" >> "$EV/execucao.txt"
 (cd "$RAIZ/frontend" && flutter test ../testes/reteste/relatorios_ui_test.dart --dart-define=API_URL=http://127.0.0.1:3999 \
    --update-goldens -r expanded > "$EV/relatorios-telas-saida.txt" 2>&1)
 echo "exit relatorios-telas: $?" >> "$EV/execucao.txt"
+(cd "$RAIZ/frontend" && flutter test ../testes/reteste/atalhos_ui_test.dart --dart-define=API_URL=http://127.0.0.1:3999 \
+   --update-goldens -r expanded > "$EV/atalhos-telas-saida.txt" 2>&1)
+echo "exit atalhos-telas: $?" >> "$EV/execucao.txt"
 # O próprio teste abre na 3998 um proxy que simula a rede ruim e repassa para a API (3999)
 (cd "$RAIZ/frontend" && flutter test ../testes/reteste/confianca_saldo_test.dart --dart-define=API_URL=http://127.0.0.1:3998 \
    -r expanded > "$EV/confianca-saldo-saida.txt" 2>&1)

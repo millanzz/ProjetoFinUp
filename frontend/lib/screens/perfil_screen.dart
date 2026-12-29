@@ -6,6 +6,7 @@ import '../core/categorias.dart';
 import '../core/theme_controller.dart';
 import '../core/transicoes.dart';
 import '../services/api_client.dart';
+import '../services/atalho_service.dart';
 import '../services/auth_service.dart';
 import '../services/lembrete_service.dart';
 import '../widgets/fin_controls.dart';
@@ -152,6 +153,11 @@ class _PerfilScreenState extends State<PerfilScreen> {
       ],
     );
     if (ok == true && mounted) showFinSnack(context, 'Senha alterada');
+  }
+
+  Future<void> _adicionarWidget() async {
+    if (await AtalhoService.fixar() || !mounted) return;
+    showFinSnack(context, 'Segure um espaço vazio da tela inicial e escolha Widgets.');
   }
 
   // ── Lembretes ────────────────────────────────────────────────
@@ -450,6 +456,14 @@ class _PerfilScreenState extends State<PerfilScreen> {
                           subtitulo: 'Ver, pausar ou encerrar',
                           onTap: () => Navigator.pushNamed(context, AppRoutes.repeticoes),
                         ),
+                        if (AtalhoService.podeFixar.value)
+                          _Opcao(
+                            estilo: const EmblemaStyle(
+                                Icons.widgets, Color(0xff8DB7FF), Color(0xff2F66E0)),
+                            titulo: 'Widget na tela inicial',
+                            subtitulo: 'Despesa ou receita em um toque',
+                            onTap: _adicionarWidget,
+                          ),
                       ],
                     ),
                     const SizedBox(height: 22),

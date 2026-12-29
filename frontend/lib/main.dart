@@ -5,6 +5,7 @@ import 'core/app_routes.dart';
 import 'core/app_theme.dart';
 import 'core/movimento.dart';
 import 'core/theme_controller.dart';
+import 'services/atalho_service.dart';
 import 'services/auth_service.dart';
 import 'services/categoria_service.dart';
 import 'services/lancamento_service.dart';
@@ -15,6 +16,7 @@ Future<void> main() async {
 
   await ThemeController.carregar();
   await LembreteService.iniciar();
+  await AtalhoService.iniciar();
 
   // Tenta restaurar a sessão salva (token JWT no shared_preferences)
   final logado = await AuthService.restaurarSessao();

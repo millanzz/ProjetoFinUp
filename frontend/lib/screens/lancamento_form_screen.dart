@@ -48,6 +48,12 @@ class LancamentoFormScreen extends StatefulWidget {
     );
   }
 
+  /// Cadastros abertos agora, por tipo.
+  static final List<TipoLancamento> _criando = [];
+
+  /// Já há um cadastro deste tipo aberto, talvez preenchido pela metade.
+  static bool criando(TipoLancamento tipo) => _criando.contains(tipo);
+
   @override
   State<LancamentoFormScreen> createState() => _LancamentoFormScreenState();
 }
@@ -115,6 +121,7 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
   @override
   void initState() {
     super.initState();
+    if (!_isEdicao) LancamentoFormScreen._criando.add(widget.tipo);
     final l = widget.lancamento;
     if (l != null) {
       _descricaoController.text = l.titulo;
@@ -146,6 +153,7 @@ class _LancamentoFormScreenState extends State<LancamentoFormScreen> {
   void dispose() {
     _descricaoController.dispose();
     _valorController.dispose();
+    if (!_isEdicao) LancamentoFormScreen._criando.remove(widget.tipo);
     super.dispose();
   }
 

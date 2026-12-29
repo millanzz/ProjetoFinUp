@@ -47,6 +47,25 @@
 			</array>
 		</dict>
 	</dict>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>despesa</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Nova despesa</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>minus.circle</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>receita</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Nova receita</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>plus.circle</string>
+		</dict>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

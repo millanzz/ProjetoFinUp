@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
+import '../services/atalho_service.dart';
 import '../services/cartao_service.dart';
 import '../services/lancamento_service.dart';
 import '../services/lembrete_service.dart';
 import '../services/meta_service.dart';
 import '../widgets/fin_layout.dart';
 import '../widgets/fin_movimento.dart';
+import '../widgets/lancamento_acoes.dart';
 import 'historico_screen.dart';
 import 'home_screen.dart';
+import 'lancamento_form_screen.dart';
 import 'lancamentos_screen.dart';
 import 'metas_screen.dart';
 import '../models/lancamento_model.dart';
@@ -58,11 +61,23 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> with Widget
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AtalhoService.pendente.addListener(_abrirAtalho);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _abrirAtalho());
+  }
+
+  /// Atalho do ícone ou widget: abre o formulário por cima do que estiver aberto.
+  void _abrirAtalho() {
+    if (!mounted) return;
+    final tipo = AtalhoService.pegar();
+    // Um cadastro igual já aberto continua como está, com o que foi digitado.
+    if (tipo == null || LancamentoFormScreen.criando(tipo)) return;
+    LancamentoAcoes.novo(context, tipo);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AtalhoService.pendente.removeListener(_abrirAtalho);
     super.dispose();
   }
 

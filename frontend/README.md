@@ -14,6 +14,7 @@ UI skeuomórfica azul/branco, integrada ao back-end Node.js/Express + SQLite.
 - Exclusão de lançamentos (segurar o item na lista)
 - Histórico com filtros por período (este mês, 3 meses, 6 meses, tudo)
 - Relatórios (Histórico e Início): período, comparação com o anterior e gráfico por mês e por categoria
+- Atalhos "Nova despesa" e "Nova receita" ao segurar o ícone (Android e iPhone) e widget no Android (Perfil → Widget na tela inicial); abrem direto o formulário
 - Metas financeiras: criação com ícone, aportes e exclusão
 - Perfil: edição de nome/e-mail e alteração de senha
 - Lembretes das contas a pagar (Android e iOS): avisos no aparelho, desligados por padrão, com antecedência e horário no Perfil

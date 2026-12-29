@@ -190,6 +190,10 @@ void main() {
       await capturar(t, 'CT-UI-EDI-01a-editar-perfil');
       await tocar(t, find.text('Salvar'));
       await esperar(t, find.text('Perfil atualizado'));
+      // Com o computador ocupado, a janela ainda pode estar fechando.
+      for (var i = 0; i < 50 && find.text('Editar perfil').evaluate().length > 1; i++) {
+        await assentar(t, 100);
+      }
       // O toque em "Editar perfil" rolou a tela; o nome fica no topo.
       await t.drag(find.text('Editar perfil'), const Offset(0, 400));
       await esperar(t, find.text('João Pedro'));
