@@ -46,6 +46,8 @@ const expenseRoutes = require('./routes/expenseRoutes');
 const goalRoutes = require('./routes/goalRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const extratoRoutes = require('./routes/extratoRoutes');
+const recorrenciaRoutes = require('./routes/recorrenciaRoutes');
+const cartaoRoutes = require('./routes/cartaoRoutes');
 
 // registrar rotas com prefixo
 app.use('/users', userRoutes);
@@ -56,6 +58,8 @@ app.use('/expenses', expenseRoutes);
 app.use('/goals', goalRoutes);
 app.use('/dashboard', dashboardRoutes);
 app.use('/lancamentos', extratoRoutes);
+app.use('/recorrencias', recorrenciaRoutes);
+app.use('/cartoes', cartaoRoutes);
 
 // middleware 404 (rota não encontrada)
 app.use((req, res) => {

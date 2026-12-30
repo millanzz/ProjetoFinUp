@@ -13,6 +13,10 @@ class ApiException implements Exception {
 
   ApiException(this.message, {this.statusCode});
 
+  /// Sem resposta, ou envio repetido com outros dados (409): o que a pessoa
+  /// tentou salvar pode já estar no servidor.
+  bool get podeTerGravado => statusCode == null || statusCode == 409;
+
   @override
   String toString() => message;
 }
@@ -95,11 +99,11 @@ class ApiClient {
       resposta = await requisicao().timeout(const Duration(seconds: 15));
     } on TimeoutException {
       throw ApiException(
-        'O servidor demorou para responder. Ele está rodando?',
+        'O servidor demorou para responder. Tente de novo em instantes.',
       );
     } catch (_) {
       throw ApiException(
-        'Não foi possível conectar ao servidor. Verifique o baseUrl e a rede.',
+        'Sem conexão com o servidor. Verifique sua internet e tente de novo.',
       );
     }
 

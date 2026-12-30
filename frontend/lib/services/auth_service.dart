@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
+import 'busca.dart';
+import 'cartao_service.dart';
 import 'categoria_service.dart';
+import 'exportacao.dart';
 import 'lancamento_service.dart';
 import 'meta_service.dart';
 
@@ -49,8 +52,15 @@ class AuthService {
     return partes.first[0].toUpperCase();
   }
 
+  /// O servidor confirmou a sessão? Falso quando o app abriu sem conexão.
+  static bool _sessaoConfirmada = false;
+  static bool get sessaoConfirmada => _sessaoConfirmada;
+
   /// Tenta restaurar a sessão a partir do token salvo.
-  /// Retorna true se o token ainda é válido.
+  ///
+  /// Só devolve false sem token ou se o servidor o recusar (401). Sem conexão
+  /// a pessoa continua dentro do app, que avisa da falha e deixa tentar de
+  /// novo: antes ia para o login, como se tivesse perdido a conta.
   static Future<bool> restaurarSessao() async {
     await ApiClient.carregarToken();
     if (!ApiClient.temToken) return false;
@@ -60,17 +70,21 @@ class AuthService {
       _nome = (dados['name'] ?? '').toString();
       _email = (dados['email'] ?? '').toString();
       _isLogged = true;
+      _sessaoConfirmada = true;
       _notificarMudanca();
       return true;
     } on ApiException catch (e) {
       // token expirado/inválido -> limpa e volta pro login
       if (e.statusCode == 401) {
         await ApiClient.limparToken();
+        return false;
       }
-      return false;
     } catch (_) {
-      return false;
+      // resposta inesperada: também não prova que a sessão acabou
     }
+    _isLogged = true;
+    _sessaoConfirmada = false;
+    return true;
   }
 
   static Future<void> login({
@@ -182,7 +196,10 @@ class AuthService {
     LancamentoService.limpar();
     CategoriaService.limpar();
     MetaService.limpar();
+    CartaoService.limpar();
     _notificarMudanca();
     await ApiClient.limparToken();
+    await BuscasRecentes.limpar();
+    await SaidaArquivo.limparTemporarios();
   }
 }

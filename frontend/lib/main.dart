@@ -5,26 +5,30 @@ import 'core/app_routes.dart';
 import 'core/app_theme.dart';
 import 'core/movimento.dart';
 import 'core/theme_controller.dart';
+import 'services/atalho_service.dart';
 import 'services/auth_service.dart';
 import 'services/categoria_service.dart';
 import 'services/lancamento_service.dart';
+import 'services/lembrete_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await ThemeController.carregar();
+  await LembreteService.iniciar();
+  await AtalhoService.iniciar();
 
   // Tenta restaurar a sessão salva (token JWT no shared_preferences)
   final logado = await AuthService.restaurarSessao();
 
   if (logado) {
-    // Pré-carrega os dados; se falhar, as telas recarregam depois.
-    try {
-      await Future.wait([
-        LancamentoService.carregar(force: true),
-        CategoriaService.carregar(force: true),
-      ]);
-    } catch (_) {}
+    // Pré-carrega os dados; se falhar, as telas avisam e deixam tentar de novo.
+    final carga = Future.wait([
+      LancamentoService.carregar(force: true),
+      CategoriaService.carregar(force: true),
+    ]).then<void>((_) {}, onError: (_) {});
+    // Sem conexão, abre logo em vez de esperar mais um tempo limite.
+    if (AuthService.sessaoConfirmada) await carga;
   }
 
   runApp(FinanceiroApp(logado: logado));

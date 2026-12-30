@@ -34,6 +34,8 @@ class Categorias {
     'Freelance': EmblemaStyle(Icons.laptop, Color(0xff8DB7FF), Color(0xff2F66E0)),
     'Investimentos': EmblemaStyle(Icons.trending_up, Color(0xff6FE0BE), Color(0xff0F8E68)),
     'Bônus': EmblemaStyle(Icons.star, Color(0xffFFE07A), Color(0xffE0A100)),
+    // Não é uma categoria: é o emblema das faturas e dos cartões.
+    'Cartão': EmblemaStyle(Icons.credit_card, Color(0xff8FA3C8), Color(0xff34476F)),
   };
 
   /// Categorias criadas pelo usuário (fora da lista) usam o emblema "Outros".

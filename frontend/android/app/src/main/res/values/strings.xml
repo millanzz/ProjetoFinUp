@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nova_despesa">Nova despesa</string>
+    <string name="nova_receita">Nova receita</string>
+    <string name="abrir_app">Abrir o FinUp</string>
+    <string name="widget_nome">Lançar no FinUp</string>
+    <string name="widget_descricao">Abre direto uma nova despesa ou receita.</string>
+    <string name="widget_despesa">−  Despesa</string>
+    <string name="widget_receita">+  Receita</string>
+</resources>

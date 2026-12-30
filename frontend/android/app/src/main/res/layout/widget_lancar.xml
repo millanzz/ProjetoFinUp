@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_fundo"
+    android:baselineAligned="false"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <ImageView
+        android:id="@+id/widget_icone"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginEnd="8dp"
+        android:contentDescription="@string/abrir_app"
+        android:padding="4dp"
+        android:src="@drawable/widget_koi" />
+
+    <TextView
+        android:id="@+id/widget_despesa"
+        style="@style/WidgetBotao"
+        android:background="@drawable/widget_botao_despesa"
+        android:contentDescription="@string/nova_despesa"
+        android:text="@string/widget_despesa" />
+
+    <TextView
+        android:id="@+id/widget_receita"
+        style="@style/WidgetBotao"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/widget_botao_receita"
+        android:contentDescription="@string/nova_receita"
+        android:text="@string/widget_receita" />
+</LinearLayout>

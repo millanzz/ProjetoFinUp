@@ -141,9 +141,14 @@ Future<void> capturar(WidgetTester t, String nome) async {
 }
 
 /// Rola até o elemento (se preciso) e toca nele.
+/// Espera o alvo ficar livre: uma tela ainda abrindo ou um aviso por cima
+/// engoliria o toque, o que acontece com o computador ocupado.
 Future<void> tocar(WidgetTester t, Finder f) async {
   await t.ensureVisible(f);
   await assentar(t, 250);
+  for (var i = 0; i < 40 && f.hitTestable().evaluate().isEmpty; i++) {
+    await assentar(t, 100);
+  }
   await t.tap(f, warnIfMissed: false);
   await assentar(t, 300);
 }

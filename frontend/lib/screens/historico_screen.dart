@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_routes.dart';
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
+import '../core/relogio.dart';
 import '../models/lancamento_model.dart';
 import '../services/consulta_lancamentos.dart';
 import '../services/lancamento_service.dart';
+import '../widgets/aviso_falha.dart';
 import '../widgets/carpa.dart';
+import '../widgets/exportar_lancamentos.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_layout.dart';
 import '../widgets/fin_movimento.dart';
@@ -29,7 +33,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
   ConsultaLancamentos? _consulta;
 
   DateTime? _inicioDoFiltro(int filtro) {
-    final agora = DateTime.now();
+    final agora = Relogio.agora();
     switch (filtro) {
       case 1:
         return DateTime(agora.year, agora.month - 2, 1);
@@ -42,31 +46,51 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
 
   void _escolherFiltro(int i) {
     if (i == _filtro) return;
+    setState(() => _aplicarFiltro(i));
+  }
+
+  /// Os períodos vão até o fim do mês atual, como "Este mês": as parcelas dos
+  /// próximos meses ainda não foram gastas e inflavam os totais.
+  void _aplicarFiltro(int i) {
     _consulta?.dispose();
-    _consulta = i == 0 ? null : ConsultaLancamentos(de: _inicioDoFiltro(i));
-    setState(() => _filtro = i);
+    _consulta =
+        i == 0 ? null : ConsultaLancamentos(de: _inicioDoFiltro(i), ate: Relogio.fimDoMes);
+    _filtro = i;
+  }
+
+  /// O mês virou com o app aberto: refaz o período do filtro.
+  void _acompanharMes() {
+    if (_consulta != null && _consulta!.ate != Relogio.fimDoMes) {
+      setState(() => _aplicarFiltro(_filtro));
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    LancamentoService.revisao.addListener(_acompanharMes);
   }
 
   @override
   void dispose() {
+    LancamentoService.revisao.removeListener(_acompanharMes);
     _consulta?.dispose();
     super.dispose();
   }
 
-  Future<void> _recarregar() async {
-    try {
-      if (_consulta != null) {
-        await _consulta!.recarregar();
-      } else {
-        await LancamentoService.carregar(force: true);
-      }
-    } catch (_) {}
+  Future<void> _recarregar() {
+    final consulta = _consulta;
+    return recarregarComAviso(
+      context,
+      consulta?.recarregarOuFalhar ?? () => LancamentoService.carregar(force: true),
+      temDados: () => consulta?.itens.isNotEmpty ?? LancamentoService.carregado,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([LancamentoService.revisao, _consulta]),
+      listenable: Listenable.merge([LancamentoService.revisao, LancamentoService.falha, _consulta]),
       builder: (context, _) => _build(context),
     );
   }
@@ -75,23 +99,35 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
     final c = context.fin;
     final consulta = _consulta;
     final List<LancamentoModel> lista;
-    final double entradas, saidas;
+    final double entradas, saidas, aReceber, aPagar;
     final int quantidade;
     if (consulta == null) {
-      final agora = DateTime.now();
+      final agora = Relogio.agora();
       lista = LancamentoService.getAll().where((l) => Fmt.mesmoMes(l.data, agora)).toList();
       entradas = lista.where((l) => l.isReceita).fold<double>(0, (s, l) => s + l.valor);
       saidas = lista.where((l) => !l.isReceita).fold<double>(0, (s, l) => s + l.valor);
+      final abertos = lista.where((l) => !l.pago);
+      aReceber = abertos.where((l) => l.isReceita).fold<double>(0, (s, l) => s + l.valor);
+      aPagar = abertos.where((l) => !l.isReceita).fold<double>(0, (s, l) => s + l.valor);
       quantidade = lista.length;
     } else {
       lista = consulta.itens;
       entradas = consulta.receitas;
       saidas = consulta.despesas;
+      aReceber = consulta.receitasAbertas;
+      aPagar = consulta.despesasAbertas;
       quantidade = consulta.total;
     }
-    final aguardando = consulta != null && !consulta.pronta;
-    final falhou = consulta != null && consulta.erro != null && lista.isEmpty;
+    final erro = consulta != null
+        ? (lista.isEmpty ? consulta.erro : null)
+        : (LancamentoService.carregado ? null : LancamentoService.falha.value);
+    final aguardando = erro == null &&
+        (consulta != null ? !consulta.pronta : !LancamentoService.carregado);
+    // Sem os dados, um traço: R$ 0,00 pareceria o total de verdade.
+    final semTotais = aguardando || erro != null;
     final temMais = consulta != null && consulta.temMais;
+    final inclui =
+        semTotais ? null : Fmt.incluiEmAberto(aPagar: aPagar, aReceber: aReceber);
 
     // Agrupa por dia (a lista já vem do mais recente para o mais antigo).
     final grupos = <DateTime, List<LancamentoModel>>{};
@@ -101,7 +137,26 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
 
     final dias = grupos.entries.toList();
     final cabecalho = <Widget>[
-      const FinTopBar(title: 'Histórico'),
+      FinTopBar(
+        title: 'Histórico',
+        actions: [
+          FinIconButton(
+            icon: Icons.search,
+            tooltip: 'Buscar',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.busca),
+          ),
+          FinIconButton(
+            icon: Icons.bar_chart,
+            tooltip: 'Relatórios',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.relatorios),
+          ),
+          FinIconButton(
+            icon: Icons.file_download_outlined,
+            tooltip: 'Exportar',
+            onTap: () => ExportarLancamentos.abrir(context),
+          ),
+        ],
+      ),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(18, 2, 18, 18),
@@ -131,7 +186,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                   Expanded(
                     child: _Resumo(
                       label: 'Entradas',
-                      valor: entradas,
+                      valor: semTotais ? null : entradas,
                       sinal: '+',
                       cor: c.income,
                       icon: Icons.arrow_downward,
@@ -153,7 +208,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                   Expanded(
                     child: _Resumo(
                       label: 'Saídas',
-                      valor: saidas,
+                      valor: semTotais ? null : saidas,
                       sinal: '−',
                       cor: c.expense,
                       icon: Icons.arrow_upward,
@@ -164,12 +219,15 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
               ),
             ),
             const SizedBox(height: 10),
+            if (inclui != null)
+              Text(inclui, style: FinType.bodyS.copyWith(color: c.textVar)),
+            if (consulta != null && LancamentoService.temFuturos) const AvisoFuturos(),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                aguardando
-                    ? 'Carregando…'
-                    : '$quantidade ${quantidade == 1 ? 'lançamento' : 'lançamentos'}',
+                semTotais
+                    ? (aguardando ? 'Carregando…' : 'Lançamentos')
+                    : Fmt.lancamentos(quantidade),
                 style: FinType.titleM.copyWith(color: c.text, shadows: FinFx.emboss(c)),
               ),
             ),
@@ -196,18 +254,10 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
             // Fica vivo ao rolar, para os totais não recontarem na volta.
             if (i < cabecalho.length) return _ManterVivo(child: cabecalho[i]);
             if (aguardando) return const CarregandoMais();
-            if (falhou) {
+            if (erro != null) {
               return Padding(
                 padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-                child: EmptyCard(
-                  icon: Icons.cloud_off,
-                  texto: consulta.erro!.message,
-                  acao: FinButton.text(
-                    label: 'Tentar de novo',
-                    icon: Icons.refresh,
-                    onPressed: _recarregar,
-                  ),
-                ),
+                child: AvisoFalha(falha: erro, tentarDeNovo: _recarregar),
               );
             }
             if (lista.isNotEmpty && i == cabecalho.length + dias.length) {
@@ -246,6 +296,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                           onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
                           onLongPress: (linha) =>
                               LancamentoAcoes.menu(context, l, origem: linha),
+                          onPagar: () => LancamentoAcoes.marcarPago(context, l, true),
                         ),
                     ],
                     chaves: [for (final l in e.value) l.chave],
@@ -263,7 +314,9 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
 
 class _Resumo extends StatelessWidget {
   final String label;
-  final double valor;
+
+  /// `null` enquanto não há dados: mostra um traço.
+  final double? valor;
   final String sinal;
   final Color cor;
   final IconData icon;
@@ -304,8 +357,8 @@ class _Resumo extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: ContaValor(
-                    valor: valor,
-                    formato: (v) => '$sinal ${Fmt.brl(v)}',
+                    valor: valor ?? 0,
+                    formato: (v) => valor == null ? '—' : '$sinal ${Fmt.brl(v)}',
                     style: FinType.titleS.copyWith(color: cor, fontWeight: FontWeight.w700),
                   ),
                 ),

@@ -5,19 +5,26 @@ import 'package:flutter/material.dart';
 import '../core/app_routes.dart';
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
+import '../core/relogio.dart';
 import '../core/transicoes.dart';
 import '../models/lancamento_model.dart';
 import '../models/meta_model.dart';
 import '../services/auth_service.dart';
+import '../services/cartao_service.dart';
 import '../services/lancamento_service.dart';
 import '../services/meta_service.dart';
+import '../services/previsao.dart';
+import '../widgets/aviso_falha.dart';
 import '../widgets/carpa.dart';
+import '../widgets/cartao_resumo.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_layout.dart';
 import '../widgets/fin_surface.dart';
 import '../widgets/lancamento_acoes.dart';
 import '../widgets/meta_card.dart';
+import '../widgets/proximos_meses.dart';
 import '../widgets/saldo_card.dart';
+import 'fatura_screen.dart';
 import 'main_navigation_screen.dart';
 import 'perfil_screen.dart';
 
@@ -31,12 +38,17 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _timerSaudacao;
 
+  /// Quantos em aberto aparecem antes de "Ver todos".
+  static const _abertosVisiveis = 4;
+  bool _todosAbertos = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _agendarViradaDaSaudacao();
     MetaService.carregar().catchError((_) => <MetaModel>[]);
+    CartaoService.carregar().catchError((_) {});
   }
 
   @override
@@ -86,11 +98,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   // ── Navegação ────────────────────────────────────────────────
 
-  Future<void> _recarregar() async {
-    await Future.wait([
-      LancamentoService.carregar(force: true).catchError((_) {}),
-      MetaService.carregar().catchError((_) => <MetaModel>[]),
-    ]);
+  Future<void> _recarregar() {
+    // Aberto sem conexão, o app ainda não sabe o nome da pessoa.
+    if (AuthService.nome.isEmpty) AuthService.recarregarPerfil();
+    return recarregarComAviso(
+      context,
+      () => Future.wait([
+        LancamentoService.carregar(force: true),
+        MetaService.carregar(),
+        CartaoService.carregar(),
+      ]),
+      temDados: () => LancamentoService.carregado,
+    );
   }
 
   void _abrirPerfil() => Navigator.push<void>(
@@ -103,12 +122,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _irParaAba(int aba) => NavegacaoPrincipal.of(context)?.irParaAba(aba);
 
+  /// Contas a pagar e valores a receber até o fim do mês, com os atrasados
+  /// primeiro. A chave é só desta lista: ao marcar como pago, a linha sai daqui
+  /// e continua em Entradas ou Despesas.
+  Widget _listaAbertos(List<LancamentoModel> abertos) {
+    String chave(LancamentoModel l) => 'aberto-${l.chave}';
+    return ListCard(
+      rows: [
+        for (final l in abertos)
+          if (l.isFatura) _linhaFatura(l, chave(l)) else LancRow(
+            lancamento: l,
+            onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
+            onLongPress: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
+            onPagar: () => LancamentoAcoes.marcarPago(context, l, true, linha: chave(l)),
+          ),
+      ],
+      chaves: [for (final l in abertos) chave(l)],
+    );
+  }
+
+  /// A fatura inteira numa linha: tocar abre as compras.
+  Widget _linhaFatura(LancamentoModel l, String chave) {
+    final cartao = CartaoService.porId(l.cartaoId);
+    final mes = DateTime(l.data.year, l.data.month);
+    final fatura = cartao == null ? null : Fatura(cartao, mes, l.comprasDaFatura!);
+    return LancRow(
+      lancamento: l,
+      onTap: (_) => LancamentoAcoes.verFatura(context, l),
+      onPagar: fatura == null || fatura.aPagar == 0
+          ? null
+          : () => LancamentoAcoes.pagarFatura(context, fatura, linha: chave),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([
         LancamentoService.revisao,
+        LancamentoService.falha,
+        CartaoService.revisao,
         MetaService.revisao,
+        MetaService.falha,
         AuthService.usuarioRevisao,
       ]),
       builder: (context, _) => _build(context),
@@ -117,14 +172,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _build(BuildContext context) {
     final c = context.fin;
-    final agora = DateTime.now();
-    final mes = DateTime(agora.year, agora.month);
+    final mes = Relogio.inicioDoMes;
+    final carregado = LancamentoService.carregado;
+    final falha = LancamentoService.falha.value;
+    final falhaMetas = MetaService.falha.value;
     final doMes = LancamentoService.getAll()
         .where((l) => Fmt.mesmoMes(l.data, mes))
         .toList();
     final despesas = doMes.where((l) => !l.isReceita).toList();
     final receitas = doMes.where((l) => l.isReceita).toList();
 
+    final previsao = Previsao.atual();
+    final abertos = LancamentoModel.juntarFaturas(LancamentoService.emAberto);
     final metas = MetaService.metas;
     final metaDestaque = metas.isEmpty
         ? null
@@ -187,7 +246,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     style: FinType.headlineS.copyWith(color: c.text, shadows: FinFx.emboss(c)),
                   ),
                   const SizedBox(height: 18),
-                  SaldoCard(mes: mes, lancamentosDoMes: doMes),
+                  if (carregado)
+                    SaldoCard(previsao: previsao, hoje: Relogio.hoje)
+                  else if (falha != null)
+                    AvisoFalha(falha: falha, tentarDeNovo: _recarregar)
+                  else
+                    const CarregandoMais(),
                   const SizedBox(height: 18),
                   Row(
                     children: [
@@ -223,34 +287,75 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 26),
-                  SectionHead(
-                    title: 'Para onde foi o dinheiro',
-                    action: 'Ver despesas',
-                    onAction: () => _irParaAba(Abas.despesas),
-                  ),
-                  const SizedBox(height: 10),
-                  if (despesas.isEmpty)
-                    const EmptyCard(
-                      icon: Icons.receipt_long,
-                      texto: 'Nenhuma despesa neste mês.',
-                    )
-                  else
-                    CategoriasCard(lancamentos: despesas, tone: FinTone.coral),
-                  const SizedBox(height: 24),
-                  SectionHead(
-                    title: 'De onde veio',
-                    action: 'Ver entradas',
-                    onAction: () => _irParaAba(Abas.entradas),
-                  ),
-                  const SizedBox(height: 10),
-                  if (receitas.isEmpty)
-                    const EmptyCard(
-                      icon: Icons.savings,
-                      texto: 'Nenhuma entrada neste mês.',
-                    )
-                  else
-                    CategoriasCard(lancamentos: receitas, tone: FinTone.primary),
+                  if (carregado && abertos.isNotEmpty) ...[
+                    const SizedBox(height: 26),
+                    SectionHead(
+                      title: 'Em aberto',
+                      action: abertos.length <= _abertosVisiveis
+                          ? null
+                          : (_todosAbertos ? 'Ver menos' : 'Ver todos (${abertos.length})'),
+                      onAction: () => setState(() => _todosAbertos = !_todosAbertos),
+                    ),
+                    const SizedBox(height: 10),
+                    _listaAbertos(
+                      _todosAbertos ? abertos : abertos.take(_abertosVisiveis).toList(),
+                    ),
+                  ],
+                  if (carregado && CartaoService.ativos.isNotEmpty) ...[
+                    const SizedBox(height: 26),
+                    SectionHead(
+                      title: 'Cartões',
+                      action: 'Ver todos',
+                      onAction: () => Navigator.pushNamed(context, AppRoutes.cartoes),
+                    ),
+                    const SizedBox(height: 10),
+                    CartoesDaInicio(
+                      aoAbrir: (x) => FaturaScreen.abrir(context, x, faturaEmDestaque(x).mes),
+                    ),
+                  ],
+                  if (carregado && previsao.proximos.any((m) => m.itens.isNotEmpty)) ...[
+                    const SizedBox(height: 26),
+                    ProximosMeses(meses: previsao.proximos),
+                  ],
+                  if (carregado) ...[
+                    const SizedBox(height: 26),
+                    SectionHead(
+                      title: 'Para onde foi o dinheiro',
+                      action: 'Ver despesas',
+                      onAction: () => _irParaAba(Abas.despesas),
+                    ),
+                    const SizedBox(height: 10),
+                    if (despesas.isEmpty)
+                      const EmptyCard(
+                        icon: Icons.receipt_long,
+                        texto: 'Nenhuma despesa neste mês.',
+                      )
+                    else
+                      CategoriasCard(lancamentos: despesas, tone: FinTone.coral),
+                    const SizedBox(height: 24),
+                    SectionHead(
+                      title: 'De onde veio',
+                      action: 'Ver entradas',
+                      onAction: () => _irParaAba(Abas.entradas),
+                    ),
+                    const SizedBox(height: 10),
+                    if (receitas.isEmpty)
+                      const EmptyCard(
+                        icon: Icons.savings,
+                        texto: 'Nenhuma entrada neste mês.',
+                      )
+                    else
+                      CategoriasCard(lancamentos: receitas, tone: FinTone.primary),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FinButton.text(
+                        label: 'Comparar períodos',
+                        icon: Icons.bar_chart,
+                        onPressed: () => Navigator.pushNamed(context, AppRoutes.relatorios),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   SectionHead(
                     title: 'Metas',
@@ -258,7 +363,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onAction: () => _irParaAba(Abas.metas),
                   ),
                   const SizedBox(height: 10),
-                  if (metaDestaque == null)
+                  if (!MetaService.carregado && falhaMetas == null)
+                    const CarregandoMais()
+                  // Sem conexão, o aviso do saldo já basta: não repete aqui.
+                  else if (!MetaService.carregado)
+                    const EmptyCard(
+                      icon: Icons.cloud_off,
+                      texto: 'Não foi possível carregar suas metas.',
+                    )
+                  else if (metaDestaque == null)
                     EmptyCard(
                       icon: Icons.flag,
                       texto: 'Você ainda não tem metas.',

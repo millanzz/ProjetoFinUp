@@ -1,5 +1,5 @@
 // Testes unitários dos cálculos feitos no app (Flutter):
-// saldo do mês (SaldoCard), progresso de metas (MetaModel) e
+// saldo de hoje e do fim do mês (SaldoCard), progresso de metas (MetaModel) e
 // leitura de valores vindos da API (LancamentoModel / MetaModel).
 //
 // Roda a partir da pasta frontend:  flutter test ../testes/01-unitarios-calculos/frontend/calculos_test.dart
@@ -10,6 +10,7 @@ import 'package:FinUp/core/app_theme.dart';
 import 'package:FinUp/core/formatters.dart';
 import 'package:FinUp/models/lancamento_model.dart';
 import 'package:FinUp/models/meta_model.dart';
+import 'package:FinUp/services/previsao.dart';
 import 'package:FinUp/widgets/saldo_card.dart';
 
 LancamentoModel _l(double valor, TipoLancamento tipo, int dia) => LancamentoModel(
@@ -22,21 +23,26 @@ LancamentoModel _l(double valor, TipoLancamento tipo, int dia) => LancamentoMode
 const _r = TipoLancamento.receita;
 const _d = TipoLancamento.despesa;
 
+/// Tudo pago: o saldo de hoje é a soma crua, com os resíduos de ponto flutuante.
 Future<void> _pumpSaldo(WidgetTester t, List<LancamentoModel> ls) async {
+  final hoje = DateTime(2026, 11, 15);
+  final entradas = ls.where((l) => l.isReceita).fold(0.0, (s, l) => s + l.valor);
+  final saidas = ls.where((l) => !l.isReceita).fold(0.0, (s, l) => s + l.valor);
+  final previsao = Previsao.calcular(saldoHoje: entradas - saidas, lancamentos: ls, hoje: hoje);
   await t.pumpWidget(MaterialApp(
     theme: AppTheme.light,
-    home: Scaffold(body: SaldoCard(mes: DateTime(2026, 11), lancamentosDoMes: ls)),
+    home: Scaffold(body: SaldoCard(previsao: previsao, hoje: hoje)),
   ));
 }
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
-  group('Saldo do mês (SaldoCard)', () {
+  group('Saldo de hoje (SaldoCard)', () {
     testWidgets('CT-FE-SAL-01 sem lançamentos mostra R\$ 0,00', (t) async {
       await _pumpSaldo(t, []);
       expect(find.text('R\$ 0,00'), findsWidgets);
-      expect(find.text('Saldo de novembro'), findsOneWidget);
+      expect(find.text('Você tem'), findsOneWidget);
     });
 
     testWidgets('CT-FE-SAL-02 saldo = entradas − saídas (R\$ 6.500,50 − R\$ 1.500,25)', (t) async {
@@ -46,9 +52,13 @@ void main() {
         _l(1200, _d, 6),
         _l(300.25, _d, 7),
       ]);
-      expect(find.text('R\$ 5.000,25'), findsOneWidget); // saldo
-      expect(find.text('R\$ 6.500,50'), findsOneWidget); // entradas
-      expect(find.text('R\$ 1.500,25'), findsOneWidget); // saídas
+      expect(find.text('R\$ 5.000,25'), findsOneWidget); // hoje
+      expect(find.text('R\$ 0,00'), findsNWidgets(2)); // nada a receber nem a pagar
+      await t.tap(find.text('Fim do mês'));
+      await t.pumpAndSettle();
+      expect(find.text('R\$ 5.000,25'), findsOneWidget, reason: 'sem nada em aberto, sobra o mesmo');
+      expect(find.text('R\$ 6.500,50'), findsOneWidget); // entradas previstas
+      expect(find.text('R\$ 1.500,25'), findsOneWidget); // saídas previstas
     });
 
     testWidgets('CT-FE-SAL-03 saldo negativo exibe sinal de menos', (t) async {
@@ -61,7 +71,7 @@ void main() {
       await _pumpSaldo(t, [_l(0.1, _r, 1), _l(0.2, _r, 2), _l(0.3, _d, 3)]);
       expect(find.text('−R\$ 0,00'), findsNothing,
           reason: 'saldo zero não deve ser exibido como "−R\$ 0,00"');
-      expect(find.text('R\$ 0,00'), findsOneWidget);
+      expect(find.text('R\$ 0,00'), findsNWidgets(3));
     });
 
     testWidgets('CT-FE-SAL-05 saldo zerado por centavos (ordem inversa) não aparece como negativo', (t) async {

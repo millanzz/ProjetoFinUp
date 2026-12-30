@@ -233,7 +233,8 @@ Future<T?> showFinSheet<T>({
             ),
             foregroundDecoration: BoxDecoration(
               borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-              gradient: FinFx.gloss(c.entre(0.8, 0.05), 0.2),
+              // Só na borda: mais alto, o brilho apagaria o título no tema claro.
+              gradient: FinFx.gloss(c.entre(0.8, 0.05), 0.05),
             ),
             child: SafeArea(
               top: false,
@@ -297,9 +298,11 @@ class SheetAction extends StatelessWidget {
           children: [
             Icon(icon, color: cor, size: 22),
             const SizedBox(width: 14),
-            Text(
-              label,
-              style: FinType.bodyL.copyWith(color: cor, fontWeight: FontWeight.w500),
+            Expanded(
+              child: Text(
+                label,
+                style: FinType.bodyL.copyWith(color: cor, fontWeight: FontWeight.w500),
+              ),
             ),
           ],
         ),

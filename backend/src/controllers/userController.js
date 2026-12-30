@@ -235,7 +235,7 @@ exports.remove = async (req, res) => {
 
     // Ordem explícita: lançamentos antes das categorias (despesas usam
     // ON DELETE RESTRICT na categoria). O usuário por último.
-    for (const tabela of ['expenses', 'incomes', 'goals', 'password_resets', 'categories']) {
+    for (const tabela of ['expenses', 'incomes', 'recorrencias', 'cartoes', 'goals', 'password_resets', 'categories']) {
       await dbAsync.run(`DELETE FROM ${tabela} WHERE user_id = ?`, [req.userId]);
     }
     await dbAsync.run(`DELETE FROM users WHERE id = ?`, [req.userId]);

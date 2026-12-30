@@ -18,12 +18,16 @@ O aplicativo mobile é desenvolvido em Flutter e se comunica com uma API em Node
 
 ## ✨ Funcionalidades
 
-- **Autenticação:** cadastro e login com JWT.
-- **Dashboard:** visão geral do saldo, receitas, despesas e gráficos.
-- **Receitas:** registro de entradas financeiras.
-- **Despesas:** controle de gastos por categoria, data e parcelamento.
-- **Histórico:** consulta de movimentações com filtro por período.
-- **Metas financeiras:** criação de objetivos e registro de aportes.
+- **Autenticação:** cadastro e login com JWT, com a sessão mantida no app.
+- **Início:** saldo de hoje, previsto para o fim do mês e para os próximos meses, contas em aberto e gráficos.
+- **Receitas e despesas:** categoria, data, parcelamento (com antecipação) e repetição semanal, mensal ou anual.
+- **Cartões de crédito:** fechamento, vencimento e limite; cada compra ou parcela cai na fatura certa.
+- **Histórico e busca:** filtro por período e busca por descrição, categoria, cartão, valor e data.
+- **Exportação:** lançamentos em planilha (Excel) ou PDF.
+- **Relatórios:** por mês, trimestre, semestre, ano ou datas livres, com a evolução de cada categoria e a comparação com o período anterior.
+- **Metas financeiras:** criação de objetivos, com ícones, e registro de aportes.
+- **Lembretes:** avisos das contas a pagar no aparelho (Android e iOS), desligados por padrão.
+- **Tela inicial do celular:** nova despesa ou receita pelo atalho do ícone ou pelo widget (o widget, só no Android).
 - **Perfil:** edição de informações e alteração de senha.
 
 ## 🏗️ Arquitetura

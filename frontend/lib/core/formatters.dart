@@ -23,6 +23,9 @@ class Fmt {
     return 'R\$ $inteiro,${partes[1]}';
   }
 
+  /// R$ 1.234,56 ou −R$ 1.234,56 (zero nunca leva sinal).
+  static String comSinal(double v) => '${centavos(v) < 0 ? '−' : ''}${brl(v)}';
+
   /// Arredonda para centavos (2 casas). Somas em ponto flutuante deixam
   /// resíduos como 0,30000000000000004; isto os elimina (DEF-01/02).
   static double centavos(double v) {
@@ -30,14 +33,26 @@ class Fmt {
     return r == 0 ? 0 : r; // também troca -0.0 por 0
   }
 
-  /// Aceita "1.234,56", "1234,56" e "1234.56".
+  static final _milhares = RegExp(r'^[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?$');
+  static final _comVirgula = RegExp(r'^\d*,\d{0,2}$');
+  static final _comPonto = RegExp(r'^\d*\.\d{1,2}$');
+  static final _inteiro = RegExp(r'^\d+$');
+
+  /// Aceita "1.234,56", "1234,56", "1234.56", "1.234" e "1234".
+  ///
+  /// Ponto seguido de 3 dígitos é separador de milhar, como se escreve no
+  /// Brasil: "1.000" são mil reais, não um. O que é ambíguo ou tem frações de
+  /// centavo ("10,999", "1,234.56") devolve null, para a tela pedir a correção
+  /// em vez de salvar outro valor.
   static double? parseValor(String texto) {
-    var s = texto.trim().replaceAll('R\$', '').replaceAll(' ', '');
-    if (s.isEmpty) return null;
-    if (s.contains(',')) {
-      s = s.replaceAll('.', '').replaceAll(',', '.');
+    final s = texto.replaceAll('R\$', '').replaceAll(RegExp(r'\s'), '');
+    if (!s.contains(RegExp(r'\d'))) return null;
+    if (_milhares.hasMatch(s) || _comVirgula.hasMatch(s)) {
+      final n = s.replaceAll('.', '').replaceAll(',', '.');
+      return double.tryParse('0${n.endsWith('.') ? '${n}0' : n}');
     }
-    return double.tryParse(s);
+    if (_comPonto.hasMatch(s) || _inteiro.hasMatch(s)) return double.tryParse('0$s');
+    return null;
   }
 
   /// 0,00 para preencher campos de valor.
@@ -48,11 +63,23 @@ class Fmt {
       '${d.day.toString().padLeft(2, '0')}/'
       '${d.month.toString().padLeft(2, '0')}/${d.year}';
 
+  /// "Outubro"
+  static String nomeMes(DateTime d) {
+    final m = meses[d.month - 1];
+    return '${m[0].toUpperCase()}${m.substring(1)}';
+  }
+
   /// "Out 2026"
   static String mesAno(DateTime d) {
     final m = mesesCurtos[d.month - 1];
     return '${m[0].toUpperCase()}${m.substring(1)} ${d.year}';
   }
+
+  /// "Toda segunda-feira" ou "Todo sábado".
+  static String todaSemana(DateTime d) => const [
+        'Toda segunda-feira', 'Toda terça-feira', 'Toda quarta-feira', 'Toda quinta-feira',
+        'Toda sexta-feira', 'Todo sábado', 'Todo domingo',
+      ][d.weekday - 1];
 
   /// "Sáb., 25 de outubro" (com o ano quando não é o ano atual).
   static String diaPorExtenso(DateTime d) {
@@ -105,6 +132,19 @@ class Fmt {
         inteiros[i] == 0 && valores[i] > 0 ? '<1%' : '${inteiros[i]}%',
     ];
   }
+
+  /// "Inclui R$ 80,00 a pagar e R$ 50,00 a receber": quanto de um total ainda
+  /// está em aberto (`null` se nada estiver).
+  static String? incluiEmAberto({double aPagar = 0, double aReceber = 0}) {
+    final partes = [
+      if (centavos(aPagar) > 0) '${brl(aPagar)} a pagar',
+      if (centavos(aReceber) > 0) '${brl(aReceber)} a receber',
+    ];
+    return partes.isEmpty ? null : 'Inclui ${partes.join(' e ')}';
+  }
+
+  /// "1 lançamento", "53 lançamentos"
+  static String lancamentos(int n) => '$n ${n == 1 ? 'lançamento' : 'lançamentos'}';
 
   static bool mesmoMes(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month;

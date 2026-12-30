@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
 import '../core/movimento.dart';
+import '../core/texto.dart';
 import '../models/lancamento_model.dart';
 import 'fin_controls.dart';
 import 'fin_movimento.dart';
@@ -25,9 +26,22 @@ class FinTopBar extends StatelessWidget {
     this.actions = const [],
   });
 
+  /// Com vários botões e fonte grande, o título diminui em vez de ser cortado.
+  static Widget _encolhe(Widget titulo) =>
+      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: titulo);
+
   @override
   Widget build(BuildContext context) {
     final c = context.fin;
+    final titulo = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: FinType.titleL.copyWith(
+        color: c.text,
+        shadows: FinFx.emboss(c),
+      ),
+    );
     return SizedBox(
       height: 64,
       child: Padding(
@@ -41,17 +55,7 @@ class FinTopBar extends StatelessWidget {
               ),
               const SizedBox(width: 12),
             ],
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: FinType.titleL.copyWith(
-                  color: c.text,
-                  shadows: FinFx.emboss(c),
-                ),
-              ),
-            ),
+            Expanded(child: actions.length > 1 ? _encolhe(titulo) : titulo),
             for (final a in actions) ...[const SizedBox(width: 12), a],
           ],
         ),
@@ -83,9 +87,14 @@ class SectionHead extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              title,
-              style: FinType.titleM.copyWith(color: c.text, shadows: FinFx.emboss(c)),
+            // Com fonte grande, o título encolhe em vez de ser cortado.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                title,
+                style: FinType.titleM.copyWith(color: c.text, shadows: FinFx.emboss(c)),
+              ),
             ),
           ),
           if (action != null) FinButton.text(label: action!, onPressed: onAction),
@@ -171,6 +180,9 @@ class CatRow extends StatelessWidget {
   /// direto de valor ÷ total.
   final String? percentual;
 
+  /// Embaixo da barra (a comparação, nos relatórios).
+  final Widget? detalhe;
+
   const CatRow({
     super.key,
     required this.categoria,
@@ -178,6 +190,7 @@ class CatRow extends StatelessWidget {
     required this.total,
     required this.tone,
     this.percentual,
+    this.detalhe,
   });
 
   @override
@@ -194,24 +207,32 @@ class CatRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                // Wrap: com fonte grande, o valor desce em vez de estourar.
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
                   children: [
-                    Expanded(
-                      child: Text(
-                        categoria,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: FinType.bodyL.copyWith(color: c.text),
-                      ),
+                    Text(
+                      categoria,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: FinType.bodyL.copyWith(color: c.text),
                     ),
-                    Text(percentual ?? '${(frac * 100).round()}%',
-                        style: FinType.labelM.copyWith(color: c.textVar)),
-                    const SizedBox(width: 8),
-                    Text(Fmt.brl(valor), style: FinType.titleS.copyWith(color: c.text)),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(percentual ?? '${(frac * 100).round()}%',
+                            style: FinType.labelM.copyWith(color: c.textVar)),
+                        Text(Fmt.brl(valor), style: FinType.titleS.copyWith(color: c.text)),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 FinProgress(value: frac, tone: tone, height: 10),
+                if (detalhe != null) ...[const SizedBox(height: 8), detalhe!],
               ],
             ),
           ),
@@ -267,21 +288,49 @@ class CategoriasCard extends StatelessWidget {
 }
 
 /// Linha de lançamento: emblema, descrição, subtítulo e valor colorido.
+/// Em aberto, ganha a situação e o botão de marcar como pago.
 class LancRow extends StatelessWidget {
   final LancamentoModel lancamento;
   final String? subtitulo;
+
+  /// Dentro da fatura: não repete o nome do cartão em cada compra.
+  final bool naFatura;
 
   /// Recebe o contexto da linha: a tela de edição nasce dela.
   final void Function(BuildContext linha)? onTap;
   final void Function(BuildContext linha)? onLongPress;
 
+  /// Marca como pago com um toque (o botão só aparece se estiver em aberto).
+  final VoidCallback? onPagar;
+
+  /// Palavras da busca, realçadas na descrição e na categoria.
+  final List<String> destacar;
+
   const LancRow({
     super.key,
     required this.lancamento,
     this.subtitulo,
+    this.naFatura = false,
     this.onTap,
     this.onLongPress,
+    this.onPagar,
+    this.destacar = const [],
   });
+
+  Widget _texto(String s, TextStyle estilo, Color marca) => Text.rich(
+        destacar.isEmpty
+            ? TextSpan(text: s)
+            : TextSpan(children: [
+                for (final p in Texto.destacar(s, destacar))
+                  TextSpan(
+                    text: p.texto,
+                    style: p.achado ? TextStyle(backgroundColor: marca) : null,
+                  ),
+              ]),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: estilo,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -290,54 +339,91 @@ class LancRow extends StatelessWidget {
     // "Parcela 3/12" para parcelas; "Parcelado" para registros antigos
     // que só tinham a marcação, sem as parcelas geradas.
     // Com data na linha, usa a forma curta "1/10" para caber.
+    // "Mensal" para o que se repete.
     final parcela = l.isParcela
-        ? (subtitulo == null ? '${l.parcelaNumero}/${l.parcelaTotal}' : l.rotuloParcela)
-        : (l.parcelado ? 'Parcelado' : null);
-    final base = subtitulo ?? '${l.categoria ?? 'Sem categoria'} · ${Fmt.dataCurta(l.data)}';
-    final sub = parcela == null ? base : '$base · $parcela';
+        ? (subtitulo == null || l.noCartao ? '${l.parcelaNumero}/${l.parcelaTotal}' : l.rotuloParcela)
+        : (l.repete?.curto ?? (l.parcelado ? 'Parcelado' : null));
+    // No cartão, a data que a pessoa reconhece é a da compra.
+    final base = l.isFatura
+        ? '${l.comprasDaFatura!.length} ${l.comprasDaFatura!.length == 1 ? 'compra' : 'compras'}'
+            ' · ${Fmt.dataCurta(l.data)}'
+        : l.noCartao
+            ? '${l.categoria ?? 'Sem categoria'} · ${Fmt.dataCurta(l.compraEm!)}'
+            : subtitulo ?? '${l.categoria ?? 'Sem categoria'} · ${Fmt.dataCurta(l.data)}';
+    final sub = [
+      base,
+      if (parcela != null) parcela,
+      if (l.noCartao && l.pago && !naFatura) l.cartaoNome,
+    ].join(' · ');
+
+    final marca = c.primary.withValues(alpha: c.isDark ? 0.42 : 0.2);
+    final situacao = naFatura ? (l.jaComprada ? null : 'Ainda vai ser cobrada') : l.rotuloSituacao;
+
+    final linha = Row(
+          children: [
+        Emblem.categoria(l.categoria, size: 42),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _texto(
+                l.titulo,
+                FinType.bodyL.copyWith(color: c.text, fontWeight: FontWeight.w500),
+                marca,
+              ),
+              const SizedBox(height: 2),
+              _texto(sub, FinType.bodyM.copyWith(color: c.textVar), marca),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '${l.isReceita ? '+' : '−'} ${Fmt.brl(l.valor)}',
+          style: FinType.titleS.copyWith(
+            color: l.isReceita ? c.income : c.expense,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
 
     return InkWell(
       onTap: onTap == null ? null : () => onTap!(context),
       onLongPress: onLongPress == null ? null : () => onLongPress!(context),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Emblem.categoria(l.categoria, size: 42),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        padding: EdgeInsets.fromLTRB(16, 12, 16, situacao == null || onPagar == null ? 12 : 4),
+        child: situacao == null
+            ? linha
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    l.titulo,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: FinType.bodyL.copyWith(
-                      color: c.text,
-                      fontWeight: FontWeight.w500,
+                  linha,
+                  Padding(
+                    padding: const EdgeInsets.only(left: 56),
+                    // Wrap: com fonte grande o botão desce em vez de estourar.
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          situacao,
+                          style: FinType.labelL.copyWith(
+                            color: l.atrasado ? c.expense : c.textVar,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (onPagar != null)
+                          FinButton.text(
+                            label: l.isReceita ? 'Recebi' : 'Paguei',
+                            icon: Icons.check_circle_outline,
+                            onPressed: onPagar,
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: FinType.bodyM.copyWith(color: c.textVar),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${l.isReceita ? '+' : '−'} ${Fmt.brl(l.valor)}',
-              style: FinType.titleS.copyWith(
-                color: l.isReceita ? c.income : c.expense,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -346,10 +432,17 @@ class LancRow extends StatelessWidget {
 /// Estado vazio dentro de um card convexo.
 class EmptyCard extends StatelessWidget {
   final IconData icon;
+  final String? titulo;
   final String texto;
   final Widget? acao;
 
-  const EmptyCard({super.key, required this.icon, required this.texto, this.acao});
+  const EmptyCard({
+    super.key,
+    required this.icon,
+    this.titulo,
+    required this.texto,
+    this.acao,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -370,6 +463,14 @@ class EmptyCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          if (titulo != null) ...[
+            Text(
+              titulo!,
+              textAlign: TextAlign.center,
+              style: FinType.titleM.copyWith(color: c.text),
+            ),
+            const SizedBox(height: 4),
+          ],
           Text(
             texto,
             textAlign: TextAlign.center,
@@ -380,6 +481,21 @@ class EmptyCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Avisa que os totais do período param no mês atual.
+class AvisoFuturos extends StatelessWidget {
+  const AvisoFuturos({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(
+          'Lançamentos dos próximos meses não entram aqui. '
+          'Veja em Entradas ou Despesas, escolhendo o mês.',
+          style: FinType.bodyS.copyWith(color: context.fin.textVar),
+        ),
+      );
 }
 
 /// Chip de mês/ano ("Out 2026 ⌄").

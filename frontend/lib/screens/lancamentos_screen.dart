@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
 import '../core/movimento.dart';
+import '../core/relogio.dart';
 import '../models/lancamento_model.dart';
 import '../services/consulta_lancamentos.dart';
 import '../services/lancamento_service.dart';
+import '../widgets/aviso_falha.dart';
 import '../widgets/carpa.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_feedback.dart';
@@ -26,7 +28,10 @@ class LancamentosScreen extends StatefulWidget {
 
 class _LancamentosScreenState extends State<LancamentosScreen> {
   /// Mês exibido; `null` = todos os meses.
-  DateTime? _mes = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime? _mes = Relogio.inicioDoMes;
+
+  /// Mês atual na última vez que a tela conferiu (ver [_acompanharMes]).
+  DateTime _mesAtual = Relogio.inicioDoMes;
 
   bool get _isReceita => widget.tipo == TipoLancamento.receita;
   FinTone get _tone => _isReceita ? FinTone.primary : FinTone.coral;
@@ -48,30 +53,54 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
         : ConsultaLancamentos(
             tipo: widget.tipo,
             de: mes,
-            ate: mes == null ? null : DateTime(mes.year, mes.month + 1, 0),
+            // "Tudo" para no mês atual: as parcelas dos próximos meses ainda não
+            // foram gastas e ficam no seu mês.
+            ate: mes == null ? Relogio.fimDoMes : DateTime(mes.year, mes.month + 1, 0),
           );
     _mes = mes;
     _visiveis = _lote;
   }
 
+  /// O mês virou com o app aberto: quem estava no mês atual passa para o novo,
+  /// e um mês que saiu do cache passa a ser buscado na API. Antes a tela
+  /// continuava no mês antigo e mostrava R$ 0,00.
+  void _acompanharMes() {
+    final inicio = Relogio.inicioDoMes;
+    final virou = inicio != _mesAtual;
+    final estavaNoAtual = _mes == _mesAtual;
+    _mesAtual = inicio;
+    if (virou && estavaNoAtual) {
+      setState(() => _definirMes(inicio));
+    } else if ((virou && _mes == null) ||
+        (_consulta == null && !LancamentoService.cobre(_mes!))) {
+      setState(() => _definirMes(_mes));
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    LancamentoService.revisao.addListener(_acompanharMes);
+  }
+
   @override
   void dispose() {
+    LancamentoService.revisao.removeListener(_acompanharMes);
     _consulta?.dispose();
     super.dispose();
   }
 
-  Future<void> _recarregar() async {
-    try {
-      if (_consulta != null) {
-        await _consulta!.recarregar();
-      } else {
-        await LancamentoService.carregar(force: true);
-      }
-    } catch (_) {}
+  Future<void> _recarregar() {
+    final consulta = _consulta;
+    return recarregarComAviso(
+      context,
+      consulta?.recarregarOuFalhar ?? () => LancamentoService.carregar(force: true),
+      temDados: () => consulta?.itens.isNotEmpty ?? LancamentoService.carregado,
+    );
   }
 
   Future<void> _escolherMes() async {
-    final agora = DateTime.now();
+    final agora = Relogio.agora();
     final opcoes = <DateTime>{
       for (var i = 0; i < 12; i++) DateTime(agora.year, agora.month - i),
       ...LancamentoService.meses,
@@ -137,7 +166,7 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([LancamentoService.revisao, _consulta]),
+      listenable: Listenable.merge([LancamentoService.revisao, LancamentoService.falha, _consulta]),
       builder: (context, _) => _build(context),
     );
   }
@@ -147,20 +176,35 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
     final consulta = _consulta;
     final List<LancamentoModel> lista;
     final double total;
+    final double emAberto;
     final int quantidade;
     if (consulta == null) {
       final todos = _isReceita ? LancamentoService.getReceitas() : LancamentoService.getDespesas();
       lista = todos.where((l) => Fmt.mesmoMes(l.data, _mes!)).toList();
       total = lista.fold<double>(0, (s, l) => s + l.valor);
+      emAberto = lista.where((l) => !l.pago).fold<double>(0, (s, l) => s + l.valor);
       quantidade = lista.length;
     } else {
       lista = consulta.itens;
       total = _isReceita ? consulta.receitas : consulta.despesas;
+      emAberto = _isReceita ? consulta.receitasAbertas : consulta.despesasAbertas;
       quantidade = consulta.total;
     }
-    final aguardando = consulta != null && !consulta.pronta;
+    final erro = consulta != null
+        ? (lista.isEmpty ? consulta.erro : null)
+        : (LancamentoService.carregado ? null : LancamentoService.falha.value);
+    final aguardando = erro == null &&
+        (consulta != null ? !consulta.pronta : !LancamentoService.carregado);
+    // Sem os dados, um traço: R$ 0,00 pareceria o total de verdade.
+    final semTotais = aguardando || erro != null;
     final temMais = consulta != null ? consulta.temMais : lista.length > _visiveis;
     final linhas = consulta != null ? lista : lista.take(_visiveis);
+    final inclui = semTotais
+        ? null
+        : Fmt.incluiEmAberto(
+            aPagar: _isReceita ? 0 : emAberto,
+            aReceber: _isReceita ? emAberto : 0,
+          );
     final periodo = _mes == null ? 'no total' : 'em ${Fmt.meses[_mes!.month - 1]}';
 
     return FinScaffold(
@@ -208,7 +252,7 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
                           alignment: Alignment.centerLeft,
                           child: ContaValor(
                             valor: total,
-                            formato: Fmt.brl,
+                            formato: (v) => semTotais ? '—' : Fmt.brl(v),
                             style: FinType.displayS.copyWith(
                               color: Colors.white,
                               shadows: FinFx.textOnColor(0.3),
@@ -217,29 +261,32 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          aguardando
-                              ? 'Carregando…'
+                          semTotais
+                              ? (aguardando ? 'Carregando…' : 'Não foi possível carregar')
                               : '$quantidade ${quantidade == 1 ? 'lançamento' : 'lançamentos'}',
                           style: FinType.bodyS.copyWith(
                             color: Colors.white.withValues(alpha: 0.85),
                           ),
                         ),
+                        if (inclui != null)
+                          Text(
+                            inclui,
+                            style: FinType.bodyS.copyWith(
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                          ),
                       ],
                     ),
                   ),
+                  if (_mes == null && LancamentoService.temFuturos) ...[
+                    const SizedBox(height: 10),
+                    const AvisoFuturos(),
+                  ],
                   const SizedBox(height: 24),
                   if (aguardando)
                     const CarregandoMais()
-                  else if (consulta?.erro != null && lista.isEmpty)
-                    EmptyCard(
-                      icon: Icons.cloud_off,
-                      texto: consulta!.erro!.message,
-                      acao: FinButton.text(
-                        label: 'Tentar de novo',
-                        icon: Icons.refresh,
-                        onPressed: _recarregar,
-                      ),
-                    )
+                  else if (erro != null)
+                    AvisoFalha(falha: erro, tentarDeNovo: _recarregar)
                   else if (lista.isEmpty)
                     EmptyCard(
                       icon: _isReceita ? Icons.savings : Icons.receipt_long,
@@ -274,6 +321,8 @@ class _LancamentosScreenState extends State<LancamentosScreen> {
                             onTap: (linha) => LancamentoAcoes.menu(context, l, origem: linha),
                             onLongPress: (linha) =>
                                 LancamentoAcoes.menu(context, l, origem: linha),
+                            onPagar: () =>
+                                LancamentoAcoes.marcarPago(context, l, true, acimaDoFab: true),
                           ),
                       ],
                       chaves: [for (final l in linhas) l.chave],
