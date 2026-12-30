@@ -92,11 +92,20 @@ A listagem devolve **no máximo 500 itens por padrão**, do mais recente para o 
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| GET | `/` | Receitas e despesas juntas, paginadas. Mesmos parâmetros da listagem acima, mais `?tipo=receita\|despesa` e `?situacao=aberto\|pago` |
+| GET | `/` | Receitas e despesas juntas, paginadas. Mesmos parâmetros da listagem acima, mais `?tipo=receita\|despesa`, `?situacao=aberto\|pago` e os da busca, abaixo |
 | GET | `/meses` | Meses (`AAAA-MM`) que têm lançamentos, do mais recente ao mais antigo |
 | GET | `/evolucao` | Somas por mês, tipo e categoria entre `?from=` e `?to=` (obrigatórios, até 120 meses): `[{ mes, tipo, categoria, total, aberto }]` |
 
 Resposta de `GET /lancamentos`: `itens` (cada um com `tipo`), `total`, `proximo_offset` (`null` na última página), `receitas`, `despesas`, `saldo`, `receitas_abertas`, `despesas_abertas` (a parte ainda em aberto) e, na primeira página, `categorias` (`[{ tipo, categoria, total }]`). Os totais são do **período inteiro**, não só da página. Com `limit=0` vêm só os totais.
+
+Busca (todos os filtros se somam):
+
+| Parâmetro | O que faz |
+|-----------|-----------|
+| `q` | Texto (até 100 caracteres). Todas as palavras precisam aparecer na descrição, na categoria, no nome do cartão ou no valor, sem diferenciar acentos nem maiúsculas. Um número procura o valor: `189` acha de 189,00 a 189,99, e `189,90`, só esse valor |
+| `categoria` | Nome exato da categoria; repita para mais de uma. `Sem categoria` também vale |
+| `min`, `max` | Faixa de valor, com ponto e até 2 casas decimais |
+| `por_mes=1` | Inclui `meses` (`[{ mes, receitas, despesas }]`) na primeira página |
 
 ### Repetições (`/recorrencias`)
 

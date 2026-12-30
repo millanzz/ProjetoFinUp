@@ -143,6 +143,9 @@ class Fmt {
     return partes.isEmpty ? null : 'Inclui ${partes.join(' e ')}';
   }
 
+  /// "1 lançamento", "53 lançamentos"
+  static String lancamentos(int n) => '$n ${n == 1 ? 'lançamento' : 'lançamentos'}';
+
   static bool mesmoMes(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month;
 

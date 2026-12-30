@@ -1,6 +1,7 @@
 const dbAsync = require('../utils/dbAsync');
 const { HttpError, handleError } = require('../utils/validators');
 const { periodo, pagina } = require('../utils/paginacao');
+const { busca } = require('../utils/busca');
 
 const TABELAS = new Map([['receita', 'incomes'], ['despesa', 'expenses']]);
 
@@ -31,6 +32,8 @@ function cartao(query) {
  *
  * Query: ?tipo=receita|despesa, ?month=AAAA-MM, ?from= e ?to= (AAAA-MM-DD),
  *        ?situacao=aberto|pago, ?cartao=ID, ?limit= (0 a 1000, padrão 500; 0 = só os totais) e ?offset=.
+ *        Busca: ?q=texto, ?categoria= (pode repetir), ?min= e ?max= (ver utils/busca.js).
+ *        ?por_mes=1 inclui as somas de cada mês.
  *
  * Resposta:
  *   itens           a página pedida, do mais recente para o mais antigo,
@@ -43,6 +46,8 @@ function cartao(query) {
  *                               incluindo o que está em aberto
  *   receitas_abertas, despesas_abertas   quanto dessas somas está em aberto
  *   categorias      [{ tipo, categoria, total }] de todo o filtro (só na 1ª página)
+ *   meses           com ?por_mes=1, [{ mes, receitas, despesas }] de todo o filtro,
+ *                   do mais recente para o mais antigo (só na 1ª página)
  *
  * Os totais são calculados pelo banco, então o app consegue mostrar o resumo
  * de um período inteiro baixando só a primeira página.
@@ -52,9 +57,10 @@ exports.list = async (req, res) => {
     const ts = tipos(req.query);
     const filtro = periodo(req.query, 't.date');
     const doCartao = cartao(req.query);
-    filtro.sql += situacao(req.query) + doCartao.sql;
-    filtro.params.push(...doCartao.params);
     const { limit, offset } = pagina(req.query);
+    const daBusca = await busca(req.query, req.userId);
+    filtro.sql += situacao(req.query) + doCartao.sql + daBusca.sql;
+    filtro.params.push(...doCartao.params, ...daBusca.params);
     const base = [req.userId, ...filtro.params];
 
     const somas = Promise.all(ts.map((tipo) => dbAsync.get(
@@ -68,6 +74,14 @@ exports.list = async (req, res) => {
        FROM ${TABELAS.get(tipo)} t LEFT JOIN categories c ON c.id = t.category_id
        WHERE t.user_id = ?${filtro.sql}
        GROUP BY c.name ORDER BY total DESC`, base))).then((ls) => ls.flat());
+
+    const meses = offset > 0 || req.query.por_mes !== '1' ? null : dbAsync.all(
+      `SELECT mes, ROUND(SUM(receita), 2) AS receitas, ROUND(SUM(despesa), 2) AS despesas
+       FROM (${ts.map((tipo) => `
+         SELECT substr(t.date, 1, 7) AS mes, ${tipo === 'receita' ? 't.amount' : '0'} AS receita,
+                ${tipo === 'despesa' ? 't.amount' : '0'} AS despesa
+         FROM ${TABELAS.get(tipo)} t WHERE t.user_id = ?${filtro.sql}`).join(' UNION ALL ')})
+       GROUP BY mes ORDER BY mes DESC`, ts.flatMap(() => base));
 
     // Cada tabela devolve no máximo offset + limit linhas já ordenadas pelo
     // índice; a união só ordena essas e corta a página.
@@ -84,7 +98,7 @@ exports.list = async (req, res) => {
        LIMIT ? OFFSET ?`,
       [...ts.flatMap(() => [...base, offset + limit]), limit, offset]);
 
-    const [s, cats, linhas] = await Promise.all([somas, categorias, itens]);
+    const [s, cats, porMes, linhas] = await Promise.all([somas, categorias, meses, itens]);
     const total = s.reduce((acc, r) => acc + r.n, 0);
     const soma = (tipo, campo = 'soma') => (ts.includes(tipo) ? s[ts.indexOf(tipo)][campo] : 0);
     const receitas = soma('receita');
@@ -100,6 +114,7 @@ exports.list = async (req, res) => {
       receitas_abertas: soma('receita', 'aberto'),
       despesas_abertas: soma('despesa', 'aberto'),
       ...(cats ? { categorias: cats } : {}),
+      ...(porMes ? { meses: porMes } : {}),
     });
   } catch (err) {
     handleError(res, err);

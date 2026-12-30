@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/lancamento_model.dart';
+import '../screens/busca_screen.dart';
 import '../screens/cartoes_screen.dart';
 import '../screens/lancamento_form_screen.dart';
 import '../screens/login_screen.dart';
@@ -26,6 +27,7 @@ class AppRoutes {
   static const String repeticoes = '/repeticoes';
   static const String cartoes = '/cartoes';
   static const String relatorios = '/relatorios';
+  static const String busca = '/busca';
 
   static Map<String, WidgetBuilder> get routes => {
         login: (_) => const LoginScreen(),
@@ -41,5 +43,6 @@ class AppRoutes {
         repeticoes: (_) => const RepeticoesScreen(),
         cartoes: (_) => const CartoesScreen(),
         relatorios: (_) => const RelatoriosScreen(),
+        busca: (_) => const BuscaScreen(),
       };
 }

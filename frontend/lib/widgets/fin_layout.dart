@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
 import '../core/movimento.dart';
+import '../core/texto.dart';
 import '../models/lancamento_model.dart';
 import 'fin_controls.dart';
 import 'fin_movimento.dart';
@@ -25,9 +26,22 @@ class FinTopBar extends StatelessWidget {
     this.actions = const [],
   });
 
+  /// Com vários botões e fonte grande, o título diminui em vez de ser cortado.
+  static Widget _encolhe(Widget titulo) =>
+      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: titulo);
+
   @override
   Widget build(BuildContext context) {
     final c = context.fin;
+    final titulo = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: FinType.titleL.copyWith(
+        color: c.text,
+        shadows: FinFx.emboss(c),
+      ),
+    );
     return SizedBox(
       height: 64,
       child: Padding(
@@ -41,17 +55,7 @@ class FinTopBar extends StatelessWidget {
               ),
               const SizedBox(width: 12),
             ],
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: FinType.titleL.copyWith(
-                  color: c.text,
-                  shadows: FinFx.emboss(c),
-                ),
-              ),
-            ),
+            Expanded(child: actions.length > 1 ? _encolhe(titulo) : titulo),
             for (final a in actions) ...[const SizedBox(width: 12), a],
           ],
         ),
@@ -299,6 +303,9 @@ class LancRow extends StatelessWidget {
   /// Marca como pago com um toque (o botão só aparece se estiver em aberto).
   final VoidCallback? onPagar;
 
+  /// Palavras da busca, realçadas na descrição e na categoria.
+  final List<String> destacar;
+
   const LancRow({
     super.key,
     required this.lancamento,
@@ -307,7 +314,23 @@ class LancRow extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.onPagar,
+    this.destacar = const [],
   });
+
+  Widget _texto(String s, TextStyle estilo, Color marca) => Text.rich(
+        destacar.isEmpty
+            ? TextSpan(text: s)
+            : TextSpan(children: [
+                for (final p in Texto.destacar(s, destacar))
+                  TextSpan(
+                    text: p.texto,
+                    style: p.achado ? TextStyle(backgroundColor: marca) : null,
+                  ),
+              ]),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: estilo,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -333,6 +356,7 @@ class LancRow extends StatelessWidget {
       if (l.noCartao && l.pago && !naFatura) l.cartaoNome,
     ].join(' · ');
 
+    final marca = c.primary.withValues(alpha: c.isDark ? 0.42 : 0.2);
     final situacao = naFatura ? (l.jaComprada ? null : 'Ainda vai ser cobrada') : l.rotuloSituacao;
 
     final linha = Row(
@@ -343,22 +367,13 @@ class LancRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              _texto(
                 l.titulo,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: FinType.bodyL.copyWith(
-                  color: c.text,
-                  fontWeight: FontWeight.w500,
-                ),
+                FinType.bodyL.copyWith(color: c.text, fontWeight: FontWeight.w500),
+                marca,
               ),
               const SizedBox(height: 2),
-              Text(
-                sub,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: FinType.bodyM.copyWith(color: c.textVar),
-              ),
+              _texto(sub, FinType.bodyM.copyWith(color: c.textVar), marca),
             ],
           ),
         ),
@@ -417,10 +432,17 @@ class LancRow extends StatelessWidget {
 /// Estado vazio dentro de um card convexo.
 class EmptyCard extends StatelessWidget {
   final IconData icon;
+  final String? titulo;
   final String texto;
   final Widget? acao;
 
-  const EmptyCard({super.key, required this.icon, required this.texto, this.acao});
+  const EmptyCard({
+    super.key,
+    required this.icon,
+    this.titulo,
+    required this.texto,
+    this.acao,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -441,6 +463,14 @@ class EmptyCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          if (titulo != null) ...[
+            Text(
+              titulo!,
+              textAlign: TextAlign.center,
+              style: FinType.titleM.copyWith(color: c.text),
+            ),
+            const SizedBox(height: 4),
+          ],
           Text(
             texto,
             textAlign: TextAlign.center,

@@ -35,6 +35,8 @@ flutter run
 - Receitas e despesas com categoria, data, parcelamento (com antecipação) e repetição (semanal, mensal ou anual)
 - Cartões de crédito com fechamento, vencimento e limite: cada compra ou parcela cai na fatura certa
 - Histórico com filtro por período
+- Busca de lançamentos por descrição, categoria, cartão, valor e data
+- Exportação dos lançamentos em planilha (Excel) ou PDF
 - Relatórios por mês, trimestre, semestre, ano ou datas livres, com a evolução de cada categoria e a comparação com o período anterior
 - Nova despesa ou receita direto da tela inicial do celular: atalho ao segurar o ícone do app e widget (o widget, só no Android)
 - Metas financeiras com aportes e ícones

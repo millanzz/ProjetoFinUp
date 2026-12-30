@@ -649,7 +649,16 @@ class FinChip extends StatefulWidget {
   final bool selected;
   final VoidCallback? onTap;
 
-  const FinChip({super.key, required this.label, this.selected = false, this.onTap});
+  /// Tocar abre uma folha de opções: mostra uma seta para baixo.
+  final bool abreOpcoes;
+
+  const FinChip({
+    super.key,
+    required this.label,
+    this.selected = false,
+    this.onTap,
+    this.abreOpcoes = false,
+  });
 
   @override
   State<FinChip> createState() => _FinChipState();
@@ -691,7 +700,7 @@ class _FinChipState extends State<FinChip> {
                     child: CorCheia(t: t, raio: r, origem: _toque),
                   ),
                   Padding(
-                    padding: EdgeInsets.only(left: 14 - 4 * t, right: 14),
+                    padding: EdgeInsets.only(left: 14 - 4 * t, right: widget.abreOpcoes ? 8 : 14),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -717,6 +726,12 @@ class _FinChipState extends State<FinChip> {
                             ),
                           ),
                         ),
+                        if (widget.abreOpcoes)
+                          Icon(
+                            Icons.arrow_drop_down,
+                            size: 20,
+                            color: Color.lerp(c.textVar, Colors.white, t),
+                          ),
                       ],
                     ),
                   ),

@@ -9,6 +9,7 @@ import '../services/consulta_lancamentos.dart';
 import '../services/lancamento_service.dart';
 import '../widgets/aviso_falha.dart';
 import '../widgets/carpa.dart';
+import '../widgets/exportar_lancamentos.dart';
 import '../widgets/fin_controls.dart';
 import '../widgets/fin_layout.dart';
 import '../widgets/fin_movimento.dart';
@@ -140,9 +141,19 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
         title: 'Histórico',
         actions: [
           FinIconButton(
+            icon: Icons.search,
+            tooltip: 'Buscar',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.busca),
+          ),
+          FinIconButton(
             icon: Icons.bar_chart,
             tooltip: 'Relatórios',
             onTap: () => Navigator.pushNamed(context, AppRoutes.relatorios),
+          ),
+          FinIconButton(
+            icon: Icons.file_download_outlined,
+            tooltip: 'Exportar',
+            onTap: () => ExportarLancamentos.abrir(context),
           ),
         ],
       ),
@@ -216,7 +227,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
               child: Text(
                 semTotais
                     ? (aguardando ? 'Carregando…' : 'Lançamentos')
-                    : '$quantidade ${quantidade == 1 ? 'lançamento' : 'lançamentos'}',
+                    : Fmt.lancamentos(quantidade),
                 style: FinType.titleM.copyWith(color: c.text, shadows: FinFx.emboss(c)),
               ),
             ),

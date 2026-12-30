@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
+import 'busca.dart';
 import 'cartao_service.dart';
 import 'categoria_service.dart';
+import 'exportacao.dart';
 import 'lancamento_service.dart';
 import 'meta_service.dart';
 
@@ -197,5 +199,7 @@ class AuthService {
     CartaoService.limpar();
     _notificarMudanca();
     await ApiClient.limparToken();
+    await BuscasRecentes.limpar();
+    await SaidaArquivo.limparTemporarios();
   }
 }

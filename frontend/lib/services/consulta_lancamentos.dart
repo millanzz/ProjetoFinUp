@@ -3,11 +3,12 @@ import 'package:flutter/foundation.dart';
 import '../core/formatters.dart';
 import '../models/lancamento_model.dart';
 import 'api_client.dart';
+import 'busca.dart';
 import 'lancamento_service.dart';
 
 /// Consulta paginada de lançamentos de um período que NÃO está no cache local
-/// (ver [LancamentoService]): Histórico "3 meses", "6 meses" e "Tudo", e meses
-/// anteriores em Entradas/Despesas.
+/// (ver [LancamentoService]): Histórico "3 meses", "6 meses" e "Tudo", meses
+/// anteriores em Entradas/Despesas, busca e exportação.
 ///
 /// Baixa uma página por vez (GET /lancamentos). Os totais, a quantidade e a
 /// soma por categoria são do período INTEIRO e vêm calculados pela API, então
@@ -29,9 +30,15 @@ class ConsultaLancamentos extends ChangeNotifier {
   /// Último dia do período, inclusive (`null` = sem limite).
   final DateTime? ate;
 
-  ConsultaLancamentos({this.tipo, this.de, this.ate}) {
+  /// Texto, categorias e valores procurados. O tipo e as datas são os daqui.
+  final FiltroBusca? filtro;
+
+  /// Só a quantidade e as somas, sem baixar os itens.
+  final bool soTotais;
+
+  ConsultaLancamentos({this.tipo, this.de, this.ate, this.filtro, this.soTotais = false}) {
     LancamentoService.revisao.addListener(_recarregar);
-    primeiraPagina = _buscar(0, tamanhoPagina);
+    primeiraPagina = _buscar(0, _quantos);
   }
 
   /// Completa quando a primeira página (e os totais) chegam.
@@ -59,6 +66,9 @@ class ConsultaLancamentos extends ChangeNotifier {
   Map<String, double> categoriasReceita = const {};
   Map<String, double> categoriasDespesa = const {};
 
+  /// Entradas menos saídas de cada mês ("2026-12") do período; só na busca.
+  Map<String, double> saldoPorMes = const {};
+
   /// A primeira resposta ainda não chegou.
   bool pronta = false;
   ApiException? erro;
@@ -73,6 +83,7 @@ class ConsultaLancamentos extends ChangeNotifier {
       if (tipo != null) 'tipo=${tipo == TipoLancamento.receita ? 'receita' : 'despesa'}',
       if (de != null) 'from=${LancamentoService.dia(de!)}',
       if (ate != null) 'to=${LancamentoService.dia(ate!)}',
+      if (filtro != null) ...[...filtro!.parametros, if (!soTotais) 'por_mes=1'],
     ];
     return '/lancamentos?${q.join('&')}';
   }
@@ -99,6 +110,11 @@ class ConsultaLancamentos extends ChangeNotifier {
         }
         categoriasReceita = rec;
         categoriasDespesa = des;
+        saldoPorMes = {
+          for (final m in (r['meses'] as List? ?? const []))
+            m['mes'].toString():
+                Fmt.centavos((m['receitas'] as num).toDouble() - (m['despesas'] as num).toDouble()),
+        };
       }
       _itens.addAll((r['itens'] as List).map((m) => LancamentoService.doExtrato(m as Map)));
       _proximo = (r['proximo_offset'] as num?)?.toInt();
@@ -120,17 +136,45 @@ class ConsultaLancamentos extends ChangeNotifier {
     await _buscar(_proximo!, tamanhoPagina);
   }
 
+  /// Todos os lançamentos do período, inclusive os que ainda não estão na tela.
+  /// Lança [ApiException] se a rede falhar: um arquivo pela metade enganaria.
+  Future<List<LancamentoModel>> baixarTodos() async {
+    for (var tentativa = 1;; tentativa++) {
+      final todos = <String, LancamentoModel>{};
+      int? offset = 0;
+      var esperados = 0;
+      while (offset != null) {
+        final r = await ApiClient.get(_rota(offset, _maximo)) as Map;
+        for (final m in r['itens'] as List) {
+          final l = LancamentoService.doExtrato(m as Map);
+          todos[l.chave] = l;
+        }
+        esperados = (r['total'] as num).toInt();
+        offset = (r['proximo_offset'] as num?)?.toInt();
+      }
+      // Algo mudou no servidor entre uma página e outra: começa de novo.
+      if (todos.length == esperados) return todos.values.toList();
+      if (tentativa == 3) {
+        throw ApiException('Os lançamentos mudaram durante a exportação. Tente de novo.');
+      }
+    }
+  }
+
+  static const _maximo = 1000;
+
+  /// Quantos itens buscar para manter os que já estavam na tela.
+  int get _quantos => soTotais ? 0 : _itens.length.clamp(tamanhoPagina, _maximo);
+
   /// Começa de novo mantendo quantos itens já estavam na tela.
   void _recarregar() {
     _geracao++;
-    final n = _itens.length.clamp(tamanhoPagina, 1000);
-    _buscar(0, n);
+    _buscar(0, _quantos);
   }
 
   /// Puxar a lista para baixo.
   Future<void> recarregar() {
     _geracao++;
-    return _buscar(0, _itens.length.clamp(tamanhoPagina, 1000));
+    return _buscar(0, _quantos);
   }
 
   /// Como [recarregar], mas lança o erro se a busca falhar.

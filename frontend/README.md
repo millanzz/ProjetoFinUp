@@ -13,6 +13,8 @@ UI skeuomórfica azul/branco, integrada ao back-end Node.js/Express + SQLite.
 - Cartões de crédito: fatura de cada compra ou parcela, limite usado e pagamento da fatura inteira (Perfil e Início)
 - Exclusão de lançamentos (segurar o item na lista)
 - Histórico com filtros por período (este mês, 3 meses, 6 meses, tudo)
+- Busca (lupa no Histórico): descrição, categoria, cartão ou valor, sem ligar para acentos, com filtros de tipo, categoria, valor e data; as 5 últimas buscas ficam só no aparelho
+- Exportar (Histórico ou resultado da busca): planilha `.xlsx` ou PDF, gerados no aparelho, para enviar ou salvar
 - Relatórios (Histórico e Início): período, comparação com o anterior e gráfico por mês e por categoria
 - Atalhos "Nova despesa" e "Nova receita" ao segurar o ícone (Android e iPhone) e widget no Android (Perfil → Widget na tela inicial); abrem direto o formulário
 - Metas financeiras: criação com ícone, aportes e exclusão

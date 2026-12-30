@@ -279,6 +279,31 @@ void main() {
     expect(find.text('R\$ 80,00').hitTestable(), findsWidgets);
   });
 
+  testWidgets('UI-CONF-15 busca e exportação sem conexão: avisam, não gravam arquivo pela metade e voltam', (t) async {
+    await LancamentoService.adicionar(_despesa('Mercado', 80, Relogio.hoje));
+    await _abrirApp(t);
+    await _aba(t, 'Histórico');
+    await tocar(t, find.byTooltip('Buscar'));
+    await assentar(t, 600);
+    rede = Rede.fora;
+    await t.enterText(find.byType(TextField).hitTestable(), 'mercado');
+    await esperar(t, find.text('Tentar de novo'));
+    expect(find.text('Nenhum lançamento encontrado'), findsNothing);
+    rede = Rede.normal;
+    await tocar(t, find.text('Tentar de novo'));
+    await esperar(t, find.text('1 lançamento').hitTestable());
+
+    await tocar(t, find.text('Exportar').hitTestable());
+    await esperar(t, find.text('Exportar 1 lançamento'));
+    rede = Rede.fora;
+    await tocar(t, find.text('Exportar 1 lançamento'));
+    await esperar(t, find.textContaining('Sem conexão com o servidor'));
+    expect(find.text('Arquivo pronto'), findsNothing);
+    rede = Rede.normal;
+    await tocar(t, find.text('Exportar 1 lançamento'));
+    await esperar(t, find.text('Arquivo pronto'));
+  });
+
   testWidgets('UI-CONF-09 meta: criar de novo após resposta perdida não duplica', (t) async {
     await _abrirApp(t);
     await _aba(t, 'Metas');
